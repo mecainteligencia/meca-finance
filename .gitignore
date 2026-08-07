@@ -1,0 +1,13 @@
+.next/
+node_modules/
+.env.local
+.env.*.local
+.mcp.json
+.db-url
+*.log
+.DS_Store
+out/
+dist/
+*.tsbuildinfo
+.vercel
+.env*

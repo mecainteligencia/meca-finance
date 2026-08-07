@@ -1,0 +1,135 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --primary: #B5ED7A;
+    --primary-dark: #131316;
+    --bg: #f4f4f5;
+    --surface: #ffffff;
+    --border: #e4e4e7;
+    /* Altura real da barra de navegação mobile + área segura do aparelho.
+       A barra ocupa espaço próprio no layout; esta medida serve para posicionar
+       o que flutua sobre o conteúdo (botão da IA, banner de instalar, sheet). */
+    --nav-mobile: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  * {
+    @apply border-zinc-200 dark:border-white/5;
+  }
+
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply bg-zinc-100 dark:bg-[#131316] text-zinc-900 dark:text-white font-sans antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  ::selection {
+    background: #B5ED7A;
+    color: #131316;
+  }
+
+  h1, h2, h3 {
+    @apply font-display;
+  }
+
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent dark:bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-zinc-300 dark:bg-white/10 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-zinc-400 dark:bg-white/20;
+  }
+}
+
+@layer components {
+  /* Cards */
+  .card {
+    @apply bg-white dark:bg-[#18181B]
+           border border-zinc-200/80 dark:border-white/5
+           rounded-2xl shadow-sm dark:shadow-none;
+  }
+
+  .card-glass {
+    @apply bg-white/70 dark:bg-[#1F2123]/80 backdrop-blur-xl
+           border border-white/80 dark:border-white/10
+           rounded-2xl shadow-lg shadow-black/5 dark:shadow-black/40;
+  }
+
+  /* Buttons */
+  .btn-primary {
+    @apply bg-white hover:bg-[#B5ED7A] text-zinc-900 hover:text-[#131316]
+           font-bold px-4 py-2 rounded-full
+           border border-zinc-200 dark:border-white/10
+           shadow-sm dark:shadow-none
+           transition-all duration-200 active:scale-95
+           disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .btn-accent {
+    @apply bg-[#B5ED7A] hover:bg-[#c5f58a] text-[#131316]
+           font-bold px-4 py-2 rounded-full
+           shadow-[0_0_20px_#B5ED7A30]
+           transition-all duration-200 active:scale-95
+           disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .btn-ghost {
+    @apply bg-transparent hover:bg-zinc-100 dark:hover:bg-white/5
+           text-zinc-600 dark:text-[#B8B8B8] hover:text-zinc-900 dark:hover:text-white
+           font-medium px-4 py-2 rounded-full
+           transition-all duration-150;
+  }
+
+  /* Input */
+  .input {
+    @apply bg-white dark:bg-[#18181B]
+           border border-zinc-200 dark:border-white/10
+           text-zinc-900 dark:text-white rounded-xl px-3 py-2 w-full
+           focus:outline-none focus:ring-2 focus:ring-[#B5ED7A]/40 dark:focus:ring-[#B5ED7A]/30
+           focus:border-[#B5ED7A]/50 dark:focus:border-[#B5ED7A]/30
+           placeholder:text-zinc-400 dark:placeholder:text-[#555]
+           transition-all duration-150;
+  }
+
+  /* Label */
+  .label {
+    @apply text-xs font-semibold text-zinc-500 dark:text-[#B8B8B8]
+           uppercase tracking-wider mb-1 block;
+  }
+
+  /* Badge */
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  /* Data numbers — monospace */
+  .data-num {
+    font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+    font-feature-settings: 'tnum';
+  }
+
+  /* Semantic colors */
+  .positive { @apply text-[#B5ED7A]; }
+  .negative { @apply text-rose-400; }
+  .neutral  { @apply text-[#888]; }
+
+  /* Glow accent for lime elements */
+  .glow-lime {
+    box-shadow: 0 0 20px rgba(181, 237, 122, 0.15);
+  }
+}

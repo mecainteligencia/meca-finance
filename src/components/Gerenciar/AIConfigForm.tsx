@@ -1,0 +1,361 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { Sparkles, Save, Check, X, Loader2, Eye, EyeOff, ExternalLink } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/api-fetch';
+
+type Provedor = 'gemini' | 'openrouter' | 'custom';
+
+interface Preset {
+  id: Provedor;
+  label: string;
+  baseUrl: string;
+  modelos: { id: string; label: string }[];
+  modelosVisao: { id: string; label: string }[];
+  linkChave: string;
+  labelChave: string;
+  placeholderChave: string;
+}
+
+const PRESETS: Preset[] = [
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    modelos: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (grátis) ⭐' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite (grátis, mais rápido)' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (pago, mais inteligente)' },
+    ],
+    modelosVisao: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (grátis, lê imagens) ⭐' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (pago, melhor leitura)' },
+    ],
+    linkChave: 'https://aistudio.google.com/apikey',
+    labelChave: 'Gerar chave gratuita no Google AI Studio',
+    placeholderChave: 'AIza...',
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    modelos: [
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (grátis) ⭐' },
+      { id: 'qwen/qwen3-next-80b-a3b-instruct:free', label: 'Qwen3 80B Instruct (grátis)' },
+      { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B (grátis, serve texto e imagem)' },
+    ],
+    modelosVisao: [
+      { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B (grátis, lê imagens) ⭐' },
+      { id: 'nvidia/nemotron-nano-12b-v2-vl:free', label: 'Nemotron Nano VL (grátis, rápido)' },
+      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (pago, melhor leitura)' },
+    ],
+    linkChave: 'https://openrouter.ai/keys',
+    labelChave: 'Gerar chave gratuita no OpenRouter',
+    placeholderChave: 'sk-or-v1-...',
+  },
+  {
+    id: 'custom',
+    label: 'Outro',
+    baseUrl: '',
+    modelos: [],
+    modelosVisao: [],
+    linkChave: '',
+    labelChave: '',
+    placeholderChave: 'Chave de API...',
+  },
+];
+
+function detectarProvedor(baseUrl: string): Provedor {
+  if (baseUrl.includes('generativelanguage.googleapis.com')) return 'gemini';
+  if (baseUrl.includes('openrouter.ai')) return 'openrouter';
+  return 'custom';
+}
+
+export default function AIConfigForm() {
+  const [apiKey, setApiKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState('https://generativelanguage.googleapis.com/v1beta/openai');
+  const [model, setModel] = useState('gemini-2.5-flash');
+  const [modelVisao, setModelVisao] = useState('gemini-2.5-flash');
+  const [provedor, setProvedor] = useState<Provedor>('gemini');
+  const [mostrarKey, setMostrarKey] = useState(false);
+
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
+  const [salvo, setSalvo] = useState(false);
+  const [testando, setTestando] = useState(false);
+  const [resultadoTeste, setResultadoTeste] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  useEffect(() => {
+    supabase
+      .from('configuracoes')
+      .select('chave, valor')
+      .in('chave', ['ai_api_key', 'ai_base_url', 'ai_model', 'ai_model_visao'])
+      .then(({ data }) => {
+        let temVisao = false;
+        let modeloTexto = '';
+        for (const row of data ?? []) {
+          if (row.chave === 'ai_api_key' && row.valor) setApiKey(row.valor);
+          if (row.chave === 'ai_base_url' && row.valor) {
+            setBaseUrl(row.valor);
+            setProvedor(detectarProvedor(row.valor));
+          }
+          if (row.chave === 'ai_model' && row.valor) { setModel(row.valor); modeloTexto = row.valor; }
+          if (row.chave === 'ai_model_visao' && row.valor) { setModelVisao(row.valor); temVisao = true; }
+        }
+        // Sem modelo de visão salvo: espelha o de texto (comportamento antigo).
+        if (!temVisao && modeloTexto) setModelVisao(modeloTexto);
+        setCarregando(false);
+      });
+  }, []);
+
+  function aplicarPreset(preset: Preset) {
+    setProvedor(preset.id);
+    if (preset.baseUrl) setBaseUrl(preset.baseUrl);
+    if (preset.modelos.length > 0 && preset.id !== 'custom') setModel(preset.modelos[0].id);
+    if (preset.modelosVisao.length > 0 && preset.id !== 'custom') setModelVisao(preset.modelosVisao[0].id);
+    setResultadoTeste(null);
+  }
+
+  async function salvar() {
+    setSalvando(true);
+    setSalvo(false);
+    const now = new Date().toISOString();
+    await supabase.from('configuracoes').upsert(
+      [
+        { chave: 'ai_api_key', valor: apiKey, updated_at: now },
+        { chave: 'ai_base_url', valor: baseUrl, updated_at: now },
+        { chave: 'ai_model', valor: model, updated_at: now },
+        { chave: 'ai_model_visao', valor: modelVisao, updated_at: now },
+      ],
+      { onConflict: 'chave' }
+    );
+    setSalvando(false);
+    setSalvo(true);
+    setTimeout(() => setSalvo(false), 2500);
+  }
+
+  async function testar() {
+    setTestando(true);
+    setResultadoTeste(null);
+    await salvar();
+    const res = await apiFetch('/api/test-ai', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) setResultadoTeste({ ok: true, msg: `Conexão OK — modelo respondeu: "${data.resposta}"` });
+    else setResultadoTeste({ ok: false, msg: data.error ?? 'Falha no teste' });
+    setTestando(false);
+  }
+
+  if (carregando) {
+    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+  }
+
+  const presetAtivo = PRESETS.find(p => p.id === provedor);
+
+  return (
+    <div className="card p-6 space-y-5">
+      <div className="flex items-center gap-2 pb-2">
+        <span className="p-2 rounded-xl bg-[#B5ED7A]/10"><Sparkles size={16} className="text-[#B5ED7A]" /></span>
+        <div>
+          <p className="text-sm font-semibold text-zinc-900 dark:text-white">Provedor de IA</p>
+          <p className="text-xs text-zinc-500">Usada para sugerir categorias e ler comprovantes. Troque quando quiser.</p>
+        </div>
+      </div>
+
+      {/* Seleção de provedor */}
+      <div>
+        <label className="label">Provedor</label>
+        <div className="flex gap-2 flex-wrap">
+          {PRESETS.map(p => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => aplicarPreset(p)}
+              className={`px-3 py-2 rounded-xl border text-sm font-medium transition-colors ${
+                provedor === p.id
+                  ? 'border-[#B5ED7A]/40 text-[#131316] dark:text-[#131316]'
+                  : 'bg-zinc-100 dark:bg-[#18181B] border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-200 dark:hover:bg-white/5'
+              }`}
+              style={provedor === p.id ? { background: '#B5ED7A', boxShadow: '0 0 16px rgba(181,237,122,0.3)' } : {}}
+            >
+              {p.id === 'gemini' && '🔷 '}
+              {p.id === 'openrouter' && '🔀 '}
+              {p.label}
+            </button>
+          ))}
+        </div>
+        {provedor === 'gemini' && (
+          <p className="text-xs text-emerald-600 mt-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+            O Gemini 2.0 Flash é gratuito e suporta análise de imagens (comprovantes, boletos). Ideal para este app.
+          </p>
+        )}
+      </div>
+
+      {/* Chave de API */}
+      <div>
+        <label className="label">Chave de API</label>
+        <div className="relative">
+          <input
+            type={mostrarKey ? 'text' : 'password'}
+            className="input pr-10 font-mono text-sm"
+            placeholder={presetAtivo?.placeholderChave ?? 'Chave de API...'}
+            value={apiKey}
+            onChange={e => setApiKey(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => setMostrarKey(v => !v)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-700"
+          >
+            {mostrarKey ? <EyeOff size={15} /> : <Eye size={15} />}
+          </button>
+        </div>
+        {presetAtivo?.linkChave && (
+          <a
+            href={presetAtivo.linkChave}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-[#B5ED7A] hover:text-[#c5f58a] mt-1.5"
+          >
+            {presetAtivo.labelChave} <ExternalLink size={11} />
+          </a>
+        )}
+      </div>
+
+      {/* Base URL */}
+      <div>
+        <label className="label">Endpoint (Base URL)</label>
+        <input
+          type="text"
+          className="input font-mono text-sm"
+          value={baseUrl}
+          onChange={e => {
+            setBaseUrl(e.target.value);
+            setProvedor(detectarProvedor(e.target.value));
+          }}
+        />
+        <p className="text-xs text-zinc-400 mt-1">
+          {provedor === 'gemini'
+            ? 'URL compatível com OpenAI usada pelo Google AI Studio.'
+            : provedor === 'openrouter'
+            ? 'OpenRouter roteia para vários modelos com uma única chave.'
+            : 'Qualquer provedor compatível com a API OpenAI.'}
+        </p>
+      </div>
+
+      {/* Modelo de texto */}
+      <div>
+        <label className="label">Modelo de texto</label>
+        <input
+          type="text"
+          className="input font-mono text-sm"
+          value={model}
+          onChange={e => setModel(e.target.value)}
+          list="modelos-texto"
+        />
+        <datalist id="modelos-texto">
+          {presetAtivo?.modelos.map(m => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+        </datalist>
+        {presetAtivo && presetAtivo.modelos.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {presetAtivo.modelos.map(m => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setModel(m.id)}
+                className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
+                  model === m.id
+                    ? 'border-[#B5ED7A]/40 text-[#131316]'
+                    : 'bg-zinc-100 dark:bg-[#18181B] border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-200 dark:hover:bg-white/5'
+                }`}
+                style={model === m.id ? { background: '#B5ED7A' } : {}}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-zinc-400 mt-2">
+          Chat, sugestões de categoria e classificação. Pode ser um modelo só de texto.
+        </p>
+      </div>
+
+      {/* Modelo de visão */}
+      <div>
+        <label className="label">Modelo de visão (leitura de fotos)</label>
+        <input
+          type="text"
+          className="input font-mono text-sm"
+          value={modelVisao}
+          onChange={e => setModelVisao(e.target.value)}
+          list="modelos-visao"
+        />
+        <datalist id="modelos-visao">
+          {presetAtivo?.modelosVisao.map(m => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+        </datalist>
+        {presetAtivo && presetAtivo.modelosVisao.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {presetAtivo.modelosVisao.map(m => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setModelVisao(m.id)}
+                className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
+                  modelVisao === m.id
+                    ? 'border-[#B5ED7A]/40 text-[#131316]'
+                    : 'bg-zinc-100 dark:bg-[#18181B] border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-200 dark:hover:bg-white/5'
+                }`}
+                style={modelVisao === m.id ? { background: '#B5ED7A' } : {}}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-zinc-400 mt-2">
+          Leitura de comprovantes, cupons e extratos por foto. <strong>Precisa ser um modelo multimodal (que enxerga imagens)</strong>, senão o envio de fotos falha.
+        </p>
+      </div>
+
+      {resultadoTeste && (
+        <div className={`flex items-start gap-2 p-3 rounded-xl text-xs ${
+          resultadoTeste.ok
+            ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-700'
+            : 'bg-rose-500/10 border border-rose-500/20 text-rose-700'
+        }`}>
+          {resultadoTeste.ok
+            ? <Check size={14} className="mt-0.5 shrink-0" />
+            : <X size={14} className="mt-0.5 shrink-0" />}
+          <span>{resultadoTeste.msg}</span>
+        </div>
+      )}
+
+      <div className="flex gap-3 pt-2">
+        <button
+          onClick={salvar}
+          disabled={salvando}
+          className="btn-primary flex-1 flex items-center justify-center gap-2 py-2.5"
+        >
+          {salvando ? <Loader2 size={15} className="animate-spin" /> : salvo ? <Check size={15} /> : <Save size={15} />}
+          {salvo ? 'Salvo!' : 'Salvar'}
+        </button>
+        <button
+          onClick={testar}
+          disabled={testando}
+          className="btn-ghost flex items-center justify-center gap-2 py-2.5 px-4 border border-zinc-300"
+        >
+          {testando ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+          Testar conexão
+        </button>
+      </div>
+
+      <p className="text-xs text-zinc-400 border-t border-zinc-200 pt-4">
+        A chave fica salva no seu banco Supabase privado e é usada apenas no servidor — nunca aparece no navegador.
+      </p>
+    </div>
+  );
+}
