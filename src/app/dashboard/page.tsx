@@ -1,0 +1,460 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Plus, LayoutGrid, ListChecks, PenLine, Camera, FileSpreadsheet, X, PanelLeftClose, PanelLeftOpen, MessageSquare } from 'lucide-react';
+import AppLayout from '@/components/Layout/AppLayout';
+import Portal from '@/components/ui/Portal';
+import MonthSelector from '@/components/Dashboard/MonthSelector';
+import SummaryCards from '@/components/Dashboard/SummaryCards';
+import TransactionTable from '@/components/Dashboard/TransactionTable';
+import AnnualTable from '@/components/Dashboard/AnnualTable';
+import MonthlyInsight from '@/components/Dashboard/MonthlyInsight';
+import TransactionModal from '@/components/TransactionForm/TransactionModal';
+import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/api-fetch';
+import { mesAtual, formatarMoeda } from '@/lib/dateUtils';
+import type { Transacao, Categoria, MetodoPagamento, ResumoDashboard, FiltroMes, OrigemReceita } from '@/types';
+import type { InsightMensal } from '@/app/api/analise-mensal/route';
+import { confirmar } from '@/components/ui/confirmar';
+import { recomputarValorPago, pagamentosVinculados } from '@/lib/pagamentos';
+
+function isPagamentoFatura(t: Transacao) {
+  return t.descricao.toLowerCase().includes('pagamento de fatura');
+}
+
+function mesAnterior(f: FiltroMes): FiltroMes {
+  let mes = f.mes - 1, ano = f.ano;
+  if (mes < 1) { mes = 12; ano--; }
+  return { mes, ano };
+}
+
+function buildRange(f: FiltroMes) {
+  const inicio = `${f.ano}-${String(f.mes).padStart(2, '0')}-01`;
+  const fim = `${f.ano}-${String(f.mes).padStart(2, '0')}-${new Date(f.ano, f.mes, 0).getDate()}`;
+  return { inicio, fim };
+}
+
+async function fetchResumo(f: FiltroMes): Promise<{ transacoes: Transacao[]; resumo: ResumoDashboard }> {
+  const { inicio, fim } = buildRange(f);
+  const { data } = await supabase
+    .from('transacoes')
+    .select('*, categorias(*), metodos_pagamento(*)')
+    .gte('data_fatura', inicio)
+    .lte('data_fatura', fim)
+    .order('data_transacao', { ascending: false });
+
+  const lista = (data ?? []) as Transacao[];
+  let saldoAVista = 0, totalFixos = 0, totalVariaveis = 0, totalFaturasCartao = 0;
+
+  for (const t of lista) {
+    const isCartao = t.metodos_pagamento?.tipo === 'cartao_credito';
+    if (t.valor > 0) {
+      if (!isPagamentoFatura(t)) saldoAVista += t.valor;
+      continue;
+    }
+    const abs = Math.abs(t.valor);
+    if (isCartao) { totalFaturasCartao += abs; }
+    else {
+      saldoAVista -= abs;
+      if (t.categorias?.tipo_custo === 'fixo') totalFixos += abs;
+      else totalVariaveis += abs;
+    }
+  }
+
+  return { transacoes: lista, resumo: { saldoAVista, totalFixos, totalVariaveis, totalFaturasCartao } };
+}
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const [filtro, setFiltro] = useState<FiltroMes>(mesAtual);
+  const [transacoes, setTransacoes] = useState<Transacao[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [metodos, setMetodos] = useState<MetodoPagamento[]>([]);
+  const [origens, setOrigens] = useState<OrigemReceita[]>([]);
+  const [resumo, setResumo] = useState<ResumoDashboard>({ saldoAVista: 0, totalFixos: 0, totalVariaveis: 0, totalFaturasCartao: 0 });
+  const [resumoAnt, setResumoAnt] = useState<ResumoDashboard | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
+  const [modalAberto, setModalAberto] = useState(false);
+  const [seletorAberto, setSeletorAberto] = useState(false);
+  const [transacaoEditar, setTransacaoEditar] = useState<import('@/types').Transacao | undefined>(undefined);
+  const [aba, setAba] = useState<'resumo' | 'transacoes'>('resumo');
+
+  // Feature 4: análise mensal
+  const [insight, setInsight] = useState<InsightMensal | null>(null);
+  const [carregandoAnalise, setCarregandoAnalise] = useState(false);
+
+  // Painel lateral de cards (minimizável)
+  const [painelAberto, setPainelAberto] = useState(true);
+
+  useEffect(() => {
+    if (localStorage.getItem('dashboard-painel') === '0') setPainelAberto(false);
+  }, []);
+
+  function togglePainel() {
+    setPainelAberto(prev => {
+      localStorage.setItem('dashboard-painel', prev ? '0' : '1');
+      return !prev;
+    });
+  }
+
+  useEffect(() => {
+    Promise.all([
+      supabase.from('categorias').select('*').order('nome'),
+      supabase.from('metodos_pagamento').select('*').order('nome'),
+      supabase.from('origens_receita').select('*').order('nome'),
+    ]).then(([{ data: cats }, { data: mets }, { data: origs }]) => {
+      setCategorias((cats ?? []) as Categoria[]);
+      setMetodos((mets ?? []) as MetodoPagamento[]);
+      setOrigens((origs ?? []) as OrigemReceita[]);
+    });
+  }, []);
+
+  const carregar = useCallback(async () => {
+    setLoading(true);
+    const [atual, anterior] = await Promise.all([
+      fetchResumo(filtro),
+      fetchResumo(mesAnterior(filtro)),
+    ]);
+    setTransacoes(atual.transacoes);
+    setResumo(atual.resumo);
+    setResumoAnt(anterior.resumo);
+    setLoading(false);
+    return { transacoes: atual.transacoes, resumo: atual.resumo, resumoAnt: anterior.resumo };
+  }, [filtro]);
+
+  // Carrega ou gera análise mensal quando muda o mês
+  const carregarAnalise = useCallback(async (resumoAtual: ResumoDashboard, resumoAnterior: ResumoDashboard, transacoesDoMes: Transacao[]) => {
+    const chave = `analise_mensal_${filtro.ano}_${String(filtro.mes).padStart(2, '0')}`;
+
+    // Verifica cache no banco
+    const { data: cached } = await supabase
+      .from('configuracoes')
+      .select('valor')
+      .eq('chave', chave)
+      .single();
+
+    if (cached?.valor) {
+      try { setInsight(JSON.parse(cached.valor)); } catch { /* cache inválido */ }
+      return;
+    }
+
+    // Sem cache: gera via IA
+    const totalGastos = resumoAtual.totalFixos + resumoAtual.totalVariaveis + resumoAtual.totalFaturasCartao;
+    if (totalGastos === 0) return; // mês sem gastos, não gera análise
+
+    setCarregandoAnalise(true);
+    setInsight(null);
+
+    // Monta top categorias a partir das transações do mês
+    const gastosPorCategoria: Record<string, { nome: string; valor: number }> = {};
+    for (const t of transacoesDoMes) {
+      if (t.valor >= 0 || !t.categorias) continue;
+      const id = t.categoria_id ?? '';
+      if (!gastosPorCategoria[id]) gastosPorCategoria[id] = { nome: t.categorias.nome, valor: 0 };
+      gastosPorCategoria[id].valor += Math.abs(t.valor);
+    }
+    const topCategorias = Object.values(gastosPorCategoria)
+      .sort((a, b) => b.valor - a.valor)
+      .slice(0, 5);
+
+    try {
+      const res = await apiFetch('/api/analise-mensal', {
+        method: 'POST',
+        body: JSON.stringify({
+          mes: filtro.mes,
+          ano: filtro.ano,
+          resumo: resumoAtual,
+          resumoAnterior,
+          topCategorias,
+        }),
+      });
+      if (res.ok) {
+        const { insight: dados } = await res.json();
+        setInsight(dados);
+      }
+    } catch { /* silencioso */ }
+
+    setCarregandoAnalise(false);
+  }, [filtro]);
+
+  useEffect(() => {
+    setInsight(null);
+    setCarregandoAnalise(false);
+    carregar().then(dados => {
+      if (dados) carregarAnalise(dados.resumo, dados.resumoAnt, dados.transacoes);
+    });
+  }, [carregar, carregarAnalise]);
+
+  async function excluirTransacao(t: Transacao) {
+    // Quem estava vinculado a uma conta a pagar precisa ser recalculado depois:
+    // a FK zera o ponteiro, mas o valor_pago gravado ficaria inflado.
+    let afetados: string[] = [];
+
+    if (t.grupo_parcela) {
+      if (!await confirmar(`"${t.descricao}" é parcelada (${t.parcela_num}/${t.parcela_total}). Excluir TODAS as parcelas?`)) return;
+      const { data } = await supabase.from('transacoes').select('id').eq('grupo_parcela', t.grupo_parcela);
+      afetados = await pagamentosVinculados((data ?? []).map(r => r.id as string));
+      // Apaga pelo grupo, não pela lista: se o select falhar, o delete ainda acontece.
+      await supabase.from('transacoes').delete().eq('grupo_parcela', t.grupo_parcela);
+    } else {
+      if (!await confirmar('Excluir esta transação?')) return;
+      afetados = await pagamentosVinculados([t.id]);
+      await supabase.from('transacoes').delete().eq('id', t.id);
+    }
+
+    for (const id of afetados) await recomputarValorPago(id);
+
+    carregar();
+  }
+
+  return (
+    <AppLayout>
+      {/* pb-14 no mobile: espaço para o botão flutuante da IA não cobrir o último item */}
+      <div className="flex flex-col gap-5 p-5 pb-14 lg:p-8 w-full min-w-0">
+        {/* Toolbar: abas + mês + nova transação em uma linha */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="hidden lg:flex gap-1 p-1 bg-zinc-100 dark:bg-[#18181B] border border-zinc-200 dark:border-white/5 rounded-2xl">
+            <button
+              onClick={() => setAba('resumo')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                aba === 'resumo'
+                  ? 'text-[#131316] dark:text-[#131316]'
+                  : 'text-zinc-500 dark:text-[#888] hover:text-zinc-800 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/5'
+              }`}
+              style={aba === 'resumo' ? { background: '#B5ED7A', boxShadow: '0 0 16px rgba(181,237,122,0.3)' } : {}}
+            >
+              <LayoutGrid size={14} /> Visão Anual
+            </button>
+            <button
+              onClick={() => setAba('transacoes')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                aba === 'transacoes'
+                  ? 'text-[#131316] dark:text-[#131316]'
+                  : 'text-zinc-500 dark:text-[#888] hover:text-zinc-800 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/5'
+              }`}
+              style={aba === 'transacoes' ? { background: '#B5ED7A', boxShadow: '0 0 16px rgba(181,237,122,0.3)' } : {}}
+            >
+              <ListChecks size={14} /> Transações
+            </button>
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <MonthSelector filtro={filtro} onChange={setFiltro} />
+            <button
+              onClick={() => setSeletorAberto(true)}
+              className="btn-primary flex items-center gap-1.5 py-1.5 px-3.5 text-sm"
+            >
+              <Plus size={14} />
+              <span className="hidden sm:inline">Nova Transação</span>
+              <span className="sm:hidden">Nova</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ── Desktop: dois painéis lado a lado ────────────────────────────── */}
+        <div
+          className="hidden lg:grid gap-5 items-start min-w-0 transition-[grid-template-columns] duration-300 ease-in-out"
+          style={{ gridTemplateColumns: painelAberto ? '250px 1fr' : '44px 1fr' }}
+        >
+
+          {/* Painel esquerdo: cards + análise (minimizável) */}
+          <div className="flex flex-col gap-3 min-w-0 overflow-hidden">
+            <button
+              onClick={togglePainel}
+              title={painelAberto ? 'Minimizar cards' : 'Expandir cards'}
+              className="self-start p-2.5 rounded-xl border border-zinc-200 dark:border-white/10
+                         bg-white dark:bg-[#18181B]
+                         text-zinc-400 dark:text-[#888]
+                         hover:text-zinc-900 dark:hover:text-white
+                         hover:border-zinc-300 dark:hover:border-white/20
+                         transition-colors"
+            >
+              {painelAberto ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            </button>
+            <div className={`flex flex-col gap-4 w-[250px] transition-opacity duration-200 ${
+              painelAberto ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}>
+              <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} compact />
+              <MonthlyInsight
+                insight={insight}
+                carregando={carregandoAnalise}
+                mes={filtro.mes}
+                ano={filtro.ano}
+              />
+            </div>
+          </div>
+
+          {/* Painel direito: tabela */}
+          <div className="flex flex-col gap-4 min-w-0">
+            {aba === 'resumo' ? (
+              <AnnualTable ano={filtro.ano} />
+            ) : (
+              <div className="card p-5 animate-fade-in">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white">Transações do mês</h2>
+                  <span className="text-xs text-zinc-500 dark:text-[#B8B8B8] bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/5 px-3 py-1 rounded-full font-semibold">
+                    {transacoes.length} registro{transacoes.length !== 1 ? 's' : ''}
+                  </span>
+                </div>
+                <TransactionTable
+                  transacoes={transacoes}
+                  loading={loading}
+                  onDelete={excluirTransacao}
+                  onEdit={t => { setTransacaoEditar(t); setModalAberto(true); }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Mobile: cards empilhados ──────────────────────────────────────── */}
+        <div className="lg:hidden flex flex-col gap-4">
+          <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} />
+          <MonthlyInsight
+            insight={insight}
+            carregando={carregandoAnalise}
+            mes={filtro.mes}
+            ano={filtro.ano}
+          />
+        </div>
+
+        {/* Mobile: lista de transações recentes */}
+        <div className="lg:hidden space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-500 dark:text-[#888] uppercase tracking-wider">Últimas transações</h2>
+            {!loading && (
+              <span className="text-xs text-zinc-400 dark:text-[#555]">{transacoes.length} no mês</span>
+            )}
+          </div>
+          {loading ? (
+            <div className="space-y-2">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="h-[68px] rounded-2xl bg-zinc-100 dark:bg-white/5 animate-pulse" />
+              ))}
+            </div>
+          ) : transacoes.length === 0 ? (
+            <div className="text-center py-10 text-zinc-400 dark:text-[#555] text-sm">
+              Nenhuma transação neste mês
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {transacoes.slice(0, 10).map(t => {
+                const isFatPag = isPagamentoFatura(t);
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => { setTransacaoEditar(t); setModalAberto(true); }}
+                    className="w-full flex items-center gap-3 p-4 rounded-2xl bg-white dark:bg-[#1F2123] border border-zinc-200/60 dark:border-white/5 text-left active:scale-[0.99] transition-transform"
+                  >
+                    <div className={`w-2 h-2 rounded-full shrink-0 ${isFatPag ? 'bg-zinc-400 dark:bg-zinc-500' : t.valor > 0 ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-zinc-900 dark:text-white truncate">{t.descricao}</p>
+                      <p className="text-xs text-zinc-400 dark:text-[#888] mt-0.5">
+                        {t.categorias?.nome ?? 'Sem categoria'} · {t.data_transacao.slice(5).replace('-', '/')}
+                      </p>
+                    </div>
+                    <span className={`text-sm font-semibold tabular-nums shrink-0 ${isFatPag ? 'text-zinc-400 dark:text-zinc-500' : t.valor > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-900 dark:text-white'}`}>
+                      {formatarMoeda(t.valor)}
+                    </span>
+                  </button>
+                );
+              })}
+              {transacoes.length > 10 && (
+                <p className="text-center text-xs text-zinc-400 dark:text-[#555] py-2">
+                  +{transacoes.length - 10} transações mais neste mês
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Seletor de tipo de nova transação */}
+      {seletorAberto && (
+        <Portal>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setSeletorAberto(false)}>
+          <div
+            className="bg-white dark:bg-[#1F2123] border border-zinc-200/60 dark:border-white/10 rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-display font-bold text-zinc-900 dark:text-white tracking-tight">Nova Transação</h2>
+                <p className="text-xs dark:text-[#888] text-zinc-500 mt-0.5">Como deseja lançar?</p>
+              </div>
+              <button onClick={() => setSeletorAberto(false)} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 dark:text-[#888]">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={() => { setSeletorAberto(false); setModalAberto(true); }}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-zinc-200 dark:border-white/5 hover:border-[#B5ED7A]/40 dark:hover:border-[#B5ED7A]/30 hover:bg-[#B5ED7A]/5 text-left transition-all group"
+              >
+                <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-[#B5ED7A] group-hover:bg-[#B5ED7A]/10">
+                  <PenLine size={18} />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-white">Manual</p>
+                  <p className="text-xs text-zinc-500 dark:text-[#888]">Preencher os dados da transação</p>
+                </div>
+              </button>
+              <button
+                onClick={() => { setSeletorAberto(false); router.push('/importar?tab=imagem'); }}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-zinc-200 dark:border-white/5 hover:border-[#B5ED7A]/40 dark:hover:border-[#B5ED7A]/30 hover:bg-[#B5ED7A]/5 text-left transition-all group"
+              >
+                <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-[#B5ED7A]/70 group-hover:bg-[#B5ED7A]/10">
+                  <Camera size={18} />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-white">Por Imagem</p>
+                  <p className="text-xs text-zinc-500 dark:text-[#888]">IA lê foto de comprovante ou fatura</p>
+                </div>
+              </button>
+              <button
+                onClick={() => { setSeletorAberto(false); router.push('/importar?tab=csv'); }}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-zinc-200 dark:border-white/5 hover:border-emerald-400/40 dark:hover:border-emerald-500/30 hover:bg-emerald-500/5 text-left transition-all group"
+              >
+                <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-emerald-400 group-hover:bg-emerald-500/10">
+                  <FileSpreadsheet size={18} />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-white">Arquivo CSV</p>
+                  <p className="text-xs text-zinc-500 dark:text-[#888]">Importar fatura exportada do banco</p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+        </Portal>
+      )}
+
+      <TransactionModal
+        open={modalAberto}
+        onClose={() => { setModalAberto(false); setTransacaoEditar(undefined); }}
+        categorias={categorias}
+        metodos={metodos}
+        origens={origens}
+        filtroMes={filtro}
+        onSalvo={carregar}
+        transacaoEditar={transacaoEditar}
+      />
+
+      {/* Atalho para o chat — a inteligência mora em /chat */}
+      <Link
+        href="/chat"
+        title="Perguntar à IA"
+        className="fixed z-40 flex items-center justify-center lg:justify-start gap-2 shadow-lg transition-all duration-200
+                   right-4 bottom-[calc(var(--nav-mobile)+12px)]
+                   lg:right-6 lg:bottom-6
+                   w-11 h-11 rounded-full p-0
+                   lg:w-auto lg:h-auto lg:rounded-2xl lg:px-4 lg:py-2.5 text-[#131316]"
+        style={{ background: '#B5ED7A', boxShadow: '0 6px 18px rgba(181,237,122,0.3)' }}
+      >
+        <MessageSquare size={17} />
+        <span className="hidden lg:inline text-sm font-medium">Perguntar à IA</span>
+      </Link>
+    </AppLayout>
+  );
+}
