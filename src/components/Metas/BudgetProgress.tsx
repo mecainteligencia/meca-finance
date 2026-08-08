@@ -21,34 +21,35 @@ interface Props {
 
 export default function BudgetProgress({ categorias, gastos, gastosAnterior, mediaReal, itens, onEditar, onExcluir }: Props) {
   const mostrarEmojis = useMostrarEmojis();
-  const variaveis = categorias.filter(c => c.tipo_custo === 'variavel' && c.limite_orcamento > 0);
+  // Meta vale para qualquer categoria: gasto fixo também estoura (gasolina, farmácia…).
+  const comMeta = categorias.filter(c => c.limite_orcamento > 0);
 
-  if (!variaveis.length) {
+  if (!comMeta.length) {
     return (
       <div className="text-center py-16 text-zinc-500">
         <p className="text-4xl mb-3">🎯</p>
-        <p>Nenhuma categoria variável com meta definida</p>
+        <p>Nenhuma categoria com meta definida</p>
       </div>
     );
   }
 
-  const sorted = [...variaveis].sort((a, b) => {
+  const sorted = [...comMeta].sort((a, b) => {
     const pctA = (gastos[a.id] ?? 0) / a.limite_orcamento;
     const pctB = (gastos[b.id] ?? 0) / b.limite_orcamento;
     return pctB - pctA;
   });
 
-  const totalMeta = variaveis.reduce((s, c) => s + c.limite_orcamento, 0);
-  const totalGasto = variaveis.reduce((s, c) => s + Math.abs(gastos[c.id] ?? 0), 0);
+  const totalMeta = comMeta.reduce((s, c) => s + c.limite_orcamento, 0);
+  const totalGasto = comMeta.reduce((s, c) => s + Math.abs(gastos[c.id] ?? 0), 0);
   const totalRestante = totalMeta - totalGasto;
-  const totalAnterior = variaveis.reduce((s, c) => s + Math.abs(gastosAnterior?.[c.id] ?? 0), 0);
+  const totalAnterior = comMeta.reduce((s, c) => s + Math.abs(gastosAnterior?.[c.id] ?? 0), 0);
 
   return (
     <>
       {/* Resumo de todas as metas */}
       <div className="card p-5 grid grid-cols-3 gap-4">
         <div>
-          <p className="text-xs text-zinc-500 dark:text-[#888] uppercase tracking-wider">Metas ({variaveis.length})</p>
+          <p className="text-xs text-zinc-500 dark:text-[#888] uppercase tracking-wider">Metas ({comMeta.length})</p>
           <p className="text-xl font-bold text-zinc-900 dark:text-white mt-1 tabular-nums">{formatarMoeda(totalMeta)}</p>
         </div>
         <div>

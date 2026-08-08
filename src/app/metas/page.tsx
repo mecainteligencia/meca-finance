@@ -23,6 +23,7 @@ export default function MetasPage() {
 
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [formCatId, setFormCatId] = useState('');
+  const [formCatBusca, setFormCatBusca] = useState('');
   const [formValor, setFormValor] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -93,6 +94,7 @@ export default function MetasPage() {
 
   function abrirNovo() {
     setFormCatId('');
+    setFormCatBusca('');
     setFormValor('');
     setEditandoId('novo');
   }
@@ -106,6 +108,7 @@ export default function MetasPage() {
   function cancelar() {
     setEditandoId(null);
     setFormCatId('');
+    setFormCatBusca('');
     setFormValor('');
   }
 
@@ -150,12 +153,20 @@ export default function MetasPage() {
             <div className="flex gap-3">
               <div className="flex-1">
                 <label className="label">Categoria</label>
-                <select className="input" value={formCatId} onChange={e => setFormCatId(e.target.value)}>
-                  <option value="">Selecionar...</option>
+                {/* datalist = busca por nome de graça, sem combobox custom */}
+                <input
+                  className="input" list="cats-sem-meta" placeholder="Digite para buscar..."
+                  value={formCatBusca}
+                  onChange={e => {
+                    setFormCatBusca(e.target.value);
+                    setFormCatId(semMeta.find(c => rotuloCategoria(c, mostrarEmojis) === e.target.value)?.id ?? '');
+                  }}
+                />
+                <datalist id="cats-sem-meta">
                   {semMeta.map(c => (
-                    <option key={c.id} value={c.id}>{rotuloCategoria(c, mostrarEmojis)}</option>
+                    <option key={c.id} value={rotuloCategoria(c, mostrarEmojis)} />
                   ))}
-                </select>
+                </datalist>
               </div>
               <div className="flex-1">
                 <label className="label">Limite mensal (R$)</label>
