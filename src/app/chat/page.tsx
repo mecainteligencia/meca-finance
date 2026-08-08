@@ -21,10 +21,10 @@ export interface HistoricoItem { descricao: string; valor: number; data: string;
 
 // Janela padrão: 6 meses. Períodos mais antigos são buscados sob demanda,
 // quando a IA responde {"tipo":"buscar_historico"}.
-export const MESES_JANELA = 6;
+const MESES_JANELA = 6;
 
 // Primeiro dia do mês N-1 meses antes do mês do filtro.
-export function inicioJanela(f: FiltroMes, meses = MESES_JANELA): string {
+function inicioJanela(f: FiltroMes, meses = MESES_JANELA): string {
   const totalMeses = (f.mes - 1) - (meses - 1);
   const ano = f.ano + Math.floor(totalMeses / 12);
   const mes = ((totalMeses % 12) + 12) % 12 + 1;

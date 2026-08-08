@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { Trash2, Pencil, ArrowDownLeft, ArrowUpRight, ListFilter, X, CreditCard, Wallet, ArrowUp, ArrowDown, ArrowUpDown, Sparkles, Search, Loader2 } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Trash2, Pencil, ArrowDownLeft, ArrowUpRight, ListFilter, X, CreditCard, Wallet, ArrowUp, ArrowDown, ArrowUpDown, Sparkles, Search, Loader2, FolderInput } from 'lucide-react';
 import { formatarMoeda, formatarData } from '@/lib/dateUtils';
 import { apiFetch } from '@/lib/api-fetch';
 import { useMembros } from '@/lib/membros';
 import Dropdown from '@/components/ui/Dropdown';
-import type { Transacao } from '@/types';
+import { confirmar } from '@/components/ui/confirmar';
+import type { Transacao, Categoria } from '@/types';
 import type { FiltroBusca } from '@/app/api/buscar-filtro/route';
 
 type FiltroTipo = 'todos' | 'saidas' | 'entradas';
@@ -18,6 +19,12 @@ interface Props {
   loading?: boolean;
   onDelete?: (t: Transacao) => void;
   onEdit?: (t: Transacao) => void;
+  /** Categoria pré-selecionada no filtro (vem do clique na Visão Anual). */
+  catInicial?: { id: string; nome: string } | null;
+  /** Todas as categorias — destino possível da troca em massa. */
+  categorias?: Categoria[];
+  /** Sem isso a troca em massa não aparece. */
+  onMoverCategoria?: (ids: string[], categoriaId: string) => Promise<void>;
 }
 
 function isPagamentoFatura(t: Transacao) {
@@ -33,9 +40,14 @@ const SORT_GET: Record<SortCol, (t: Transacao) => string | number> = {
   valor: t => t.valor,
 };
 
-export default function TransactionTable({ transacoes, loading, onDelete, onEdit }: Props) {
+export default function TransactionTable({ transacoes, loading, onDelete, onEdit, catInicial, categorias, onMoverCategoria }: Props) {
+  const [movendo, setMovendo] = useState(false);
+  const [erroMover, setErroMover] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos');
-  const [filtroCatId, setFiltroCatId] = useState<string>('');
+  const [filtroCatId, setFiltroCatId] = useState<string>(catInicial?.id ?? '');
+  // A tabela nem sempre remonta ao mudar de aba; sem isso o filtro poderia continuar
+  // ativo com o dropdown mostrando "Todas as categorias".
+  useEffect(() => { setFiltroCatId(catInicial?.id ?? ''); }, [catInicial]);
   const [filtroMetodoId, setFiltroMetodoId] = useState<string>('');
   const [filtroForma, setFiltroForma] = useState<string>('');
   const [sort, setSort] = useState<Sort>(null);
@@ -80,11 +92,14 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
   // Categorias e métodos presentes nas transações (para os filtros)
   const categoriasPresentes = useMemo(() => {
     const map = new Map<string, string>();
+    // A escolhida na Visão Anual entra mesmo sem gasto no mês, senão o filtro
+    // ficaria ativo com o dropdown mostrando "Todas as categorias".
+    if (catInicial) map.set(catInicial.id, catInicial.nome);
     for (const t of transacoes) {
       if (t.categorias) map.set(t.categorias.id ?? t.categoria_id, t.categorias.nome);
     }
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  }, [transacoes]);
+  }, [transacoes, catInicial]);
 
   const metodosPresentes = useMemo(() => {
     const map = new Map<string, string>();
@@ -130,6 +145,29 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
   }, [transacoes, filtroTipo, filtroCatId, filtroMetodoId, filtroForma, buscaIA, sort]);
 
   const temFiltro = filtroTipo !== 'todos' || !!filtroCatId || !!filtroMetodoId || !!filtroForma || !!buscaIA;
+
+  // "Saídas" sozinho é o mês inteiro de despesas: largo demais para troca em massa.
+  // A troca só aparece com um filtro que realmente recorta um subconjunto.
+  const filtroSeletivo = !!filtroCatId || !!filtroMetodoId || !!filtroForma || !!buscaIA;
+
+  // Categoria é coisa de despesa: receita guarda categoria_id nulo (ver TransactionForm).
+  const moviveis = filtradas.filter(t => t.valor < 0 && !isPagamentoFatura(t));
+
+  /** Troca a categoria de tudo que está filtrado. O filtro É a seleção. */
+  async function moverFiltradas(categoriaId: string) {
+    const alvo = categorias?.find(c => c.id === categoriaId);
+    if (!alvo || !onMoverCategoria || movendo || !moviveis.length) return;
+    const n = moviveis.length;
+    if (!await confirmar(`Mover ${n} despesa${n > 1 ? 's' : ''} para "${alvo.nome}"?`)) return;
+    setMovendo(true);
+    setErroMover('');
+    try {
+      await onMoverCategoria(moviveis.map(t => t.id), categoriaId);
+    } catch {
+      setErroMover('Não consegui mover. Recarregue a página e tente de novo.');
+    }
+    setMovendo(false);
+  }
 
   function limparFiltros() {
     setFiltroTipo('todos');
@@ -278,6 +316,29 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
           {filtradas.length} de {transacoes.length}
         </span>
       </div>
+
+      {/* Troca de categoria em massa — só com filtro ativo, senão pegaria o mês inteiro */}
+      {filtroSeletivo && moviveis.length > 0 && (categorias?.length ?? 0) > 0 && onMoverCategoria && (
+        <div className="flex items-center gap-2 flex-wrap px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/5 bg-zinc-50 dark:bg-white/[0.02]">
+          <span className="text-xs text-zinc-500 dark:text-[#888]">
+            {movendo
+              ? 'Movendo...'
+              : <>As <b className="text-zinc-700 dark:text-white tabular-nums">{moviveis.length}</b> despesas filtradas →</>}
+          </span>
+          {movendo
+            ? <Loader2 size={13} className="animate-spin text-[#B5ED7A]" />
+            : (
+              <Dropdown
+                value=""
+                onChange={moverFiltradas}
+                options={categorias!.map(c => ({ value: c.id, label: c.nome }))}
+                placeholder="Mover para categoria..."
+                icon={<FolderInput size={13} className="text-zinc-400 dark:text-zinc-500" />}
+              />
+            )}
+          {erroMover && <span className="text-xs text-rose-600 dark:text-rose-400">{erroMover}</span>}
+        </div>
+      )}
 
       {/* Tabela */}
       {filtradas.length === 0 ? (
