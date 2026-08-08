@@ -20,10 +20,14 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     name: nomeSistema,
     short_name: nomeSistema,
     description: 'Controle financeiro familiar inteligente',
-    start_url: '/',
+    // Direto no destino: com '/' toda abertura gastava um redirecionamento
+    // no servidor antes de mostrar qualquer coisa.
+    start_url: '/dashboard',
     display: 'standalone',
-    background_color: '#09090b',
-    theme_color: '#84cc16',
+    // Cor do splash do Android. Tem que ser a mesma do fundo do app, senão a
+    // transição do splash para a tela pisca.
+    background_color: '#131316',
+    theme_color: '#131316',
     orientation: 'portrait-primary',
     // `maskable` = a imagem ocupa o tile inteiro. Só com `any`, o Android desenha
     // o ícone reduzido sobre um fundo branco, mesmo já sendo quadrado.
