@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
+import { Loader2, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, ChevronUp, Pencil, ListChecks } from 'lucide-react';
+import Portal from '@/components/ui/Portal';
 import { supabase } from '@/lib/supabase';
 import { formatarMoeda } from '@/lib/dateUtils';
 import { ehPagamentoFatura } from '@/lib/contasInternas';
@@ -31,9 +32,13 @@ function valeNoMes(r: ReceitaRecorrente, ano: number, mi: number) {
   return diff >= 0 && diff < r.meses;
 }
 
-interface Props { ano: number; }
+interface Props {
+  ano: number;
+  /** Abre a aba Transações já filtrada nesta categoria. */
+  onVerTransacoes?: (cat: Categoria) => void;
+}
 
-export default function AnnualTable({ ano }: Props) {
+export default function AnnualTable({ ano, onVerTransacoes }: Props) {
   const router = useRouter();
   const mostrarEmojis = useMostrarEmojis();
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -42,6 +47,8 @@ export default function AnnualTable({ ano }: Props) {
   const [fluxo, setFluxo] = useState<Fluxo>({ receitas: zeros(), cartao: zeros(), vista: zeros(), previstoReceitas: 0 });
   const [previstoMap, setPrevistoMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  // Menu de ações da categoria; ancorado no botão clicado (a tabela rola, então vai por Portal).
+  const [menu, setMenu] = useState<{ cat: Categoria; x: number; y: number } | null>(null);
 
   const mesAtualIdx = new Date().getMonth();
 
@@ -241,7 +248,10 @@ export default function AnnualTable({ ano }: Props) {
       <tr className="hover:bg-white/[0.02] transition-colors group/row border-b border-white/[0.04]">
         <td className="sticky left-0 bg-[#18181B] group-hover/row:bg-[#1F2123] px-3 py-2 whitespace-nowrap overflow-hidden border-r border-white/5 transition-colors pl-6">
           <button
-            onClick={() => router.push(`/configuracoes?tab=categorias&edit=${c.id}`)}
+            onClick={e => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ cat: c, x: r.left, y: r.bottom + 4 });
+            }}
             className="text-sm font-medium text-white/80 hover:text-[#B5ED7A] hover:underline text-left transition-colors"
           >
             {mostrarEmojis && c.icone ? `${c.icone} ${c.nome}` : c.nome}
@@ -530,6 +540,40 @@ export default function AnnualTable({ ano }: Props) {
           </>
         )}
       </div>
+
+      {/* Menu de ações da categoria */}
+      {menu && (
+        <Portal>
+          <div className="fixed inset-0 z-50" onClick={() => setMenu(null)}>
+            <div
+              onClick={e => e.stopPropagation()}
+              className="absolute w-60 py-1 rounded-xl bg-[#1F2123] border border-white/10 shadow-2xl overflow-hidden"
+              // clamp nos dois eixos: perto da borda o menu ficaria fora da tela,
+              // e o overlay é fixed (não rola) — as opções ficariam inalcançáveis.
+              style={{
+                left: Math.min(menu.x, window.innerWidth - 250),
+                top: Math.min(menu.y, window.innerHeight - 140),
+              }}
+            >
+              <p className="px-3 py-2 text-[11px] uppercase tracking-wider text-white/40 truncate border-b border-white/5">
+                {menu.cat.nome}
+              </p>
+              <button
+                onClick={() => router.push(`/configuracoes?tab=categorias&edit=${menu.cat.id}`)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-white/80 hover:bg-white/5 hover:text-white text-left transition-colors"
+              >
+                <Pencil size={13} /> Editar categoria
+              </button>
+              <button
+                onClick={() => { onVerTransacoes?.(menu.cat); setMenu(null); }}
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-white/80 hover:bg-white/5 hover:text-white text-left transition-colors"
+              >
+                <ListChecks size={13} /> Ver transações
+              </button>
+            </div>
+          </div>
+        </Portal>
+      )}
     </div>
   );
 }

@@ -80,6 +80,8 @@ export default function DashboardPage() {
   const [seletorAberto, setSeletorAberto] = useState(false);
   const [transacaoEditar, setTransacaoEditar] = useState<import('@/types').Transacao | undefined>(undefined);
   const [aba, setAba] = useState<'resumo' | 'transacoes'>('resumo');
+  // Categoria escolhida na Visão Anual; a tabela remonta ao trocar de aba e já nasce filtrada.
+  const [catFiltro, setCatFiltro] = useState<{ id: string; nome: string } | null>(null);
 
   // Feature 4: análise mensal
   const [insight, setInsight] = useState<InsightMensal | null>(null);
@@ -209,6 +211,68 @@ export default function DashboardPage() {
     carregar();
   }
 
+  /** Troca a categoria de várias transações de uma vez (usado ao dividir categorias). */
+  async function moverCategoria(ids: string[], categoriaId: string) {
+    // Parcelamento é uma compra só: deixar a parcela 3 numa categoria e a 4 em outra
+    // seria incoerente, então as irmãs de outros meses vêm junto — avisando antes.
+    let alvoIds = ids;
+    const grupos = [...new Set(
+      transacoes.filter(t => ids.includes(t.id) && t.grupo_parcela).map(t => t.grupo_parcela!),
+    )];
+    if (grupos.length) {
+      const { data: irmas, error: erroIrmas } = await supabase
+        .from('transacoes').select('id').in('grupo_parcela', grupos);
+      // Sem isso, uma busca que falha vira "não tem parcela" e o aviso nunca aparece.
+      if (erroIrmas) throw erroIrmas;
+      const todos = new Set([...ids, ...(irmas ?? []).map(r => r.id as string)]);
+      if (todos.size > ids.length) {
+        const ok = await confirmar(
+          `Essa seleção inclui parcelas de outros meses. Serão ${todos.size} lançamentos no total, não ${ids.length}. Confirmar?`,
+        );
+        if (!ok) return;
+        alvoIds = [...todos];
+      }
+    }
+
+    // O .in() viaja na URL: algumas centenas de UUIDs estouram o limite do request.
+    let movidas = 0;
+    let erro: unknown = null;
+    for (let i = 0; i < alvoIds.length; i += 100) {
+      const { data, error } = await supabase
+        .from('transacoes').update({ categoria_id: categoriaId })
+        .in('id', alvoIds.slice(i, i + 100)).select('id');
+      if (error) { erro = error; break; }
+      movidas += (data ?? []).length;
+    }
+
+    // Reeduca o auto-aprendizado igual à edição de uma transação sozinha, senão a
+    // próxima importação devolveria tudo para a categoria antiga.
+    const alvo = new Set(alvoIds);
+    const regras = new Map<string, { termo_busca: string; categoria_id_sugerida: string; metodo_pagamento_id_sugerido: string }>();
+    for (const t of transacoes) {
+      if (!alvo.has(t.id) || t.valor >= 0 || !t.metodo_pagamento_id) continue;
+      const termo = t.descricao.trim().toLowerCase();
+      // A importação casa regra por substring: termo curto demais ("pix") sequestraria
+      // todo lançamento que o contenha. Melhor não aprender do que aprender errado.
+      if (termo.length < 5) continue;
+      regras.set(termo, {
+        termo_busca: termo,
+        categoria_id_sugerida: categoriaId,
+        metodo_pagamento_id_sugerido: t.metodo_pagamento_id,
+      });
+    }
+    if (movidas > 0 && regras.size) {
+      await supabase.from('regras_categorizacao')
+        .upsert([...regras.values()], { onConflict: 'termo_busca' });
+    }
+
+    // Recarrega ANTES de reclamar: o update já foi, a tela não pode ficar defasada.
+    await carregar();
+    if (erro) throw erro;
+    // Zero linhas com PATCH 204 é o sintoma de sessão expirada (RLS barra tudo).
+    if (movidas === 0) throw new Error('Nenhuma linha foi movida');
+  }
+
   return (
     <AppLayout>
       {/* pb-14 no mobile: espaço para o botão flutuante da IA não cobrir o último item */}
@@ -228,7 +292,7 @@ export default function DashboardPage() {
               <LayoutGrid size={14} /> Visão Anual
             </button>
             <button
-              onClick={() => setAba('transacoes')}
+              onClick={() => { setCatFiltro(null); setAba('transacoes'); }}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
                 aba === 'transacoes'
                   ? 'text-[#131316] dark:text-[#131316]'
@@ -288,7 +352,10 @@ export default function DashboardPage() {
           {/* Painel direito: tabela */}
           <div className="flex flex-col gap-4 min-w-0">
             {aba === 'resumo' ? (
-              <AnnualTable ano={filtro.ano} />
+              <AnnualTable
+                ano={filtro.ano}
+                onVerTransacoes={c => { setCatFiltro({ id: c.id, nome: c.nome }); setAba('transacoes'); }}
+              />
             ) : (
               <div className="card p-5 animate-fade-in">
                 <div className="flex items-center justify-between mb-5">
@@ -302,6 +369,9 @@ export default function DashboardPage() {
                   loading={loading}
                   onDelete={excluirTransacao}
                   onEdit={t => { setTransacaoEditar(t); setModalAberto(true); }}
+                  catInicial={catFiltro}
+                  categorias={categorias}
+                  onMoverCategoria={moverCategoria}
                 />
               </div>
             )}

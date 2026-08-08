@@ -158,8 +158,14 @@ export default function MetasPage() {
                   className="input" list="cats-sem-meta" placeholder="Digite para buscar..."
                   value={formCatBusca}
                   onChange={e => {
+                    const v = e.target.value.trim().toLowerCase();
                     setFormCatBusca(e.target.value);
-                    setFormCatId(semMeta.find(c => rotuloCategoria(c, mostrarEmojis) === e.target.value)?.id ?? '');
+                    // Casa pelo rótulo (com emoji, como vem do datalist) e também pelo
+                    // nome puro, senão quem digita "Gasolina" na mão nunca seleciona nada.
+                    setFormCatId(semMeta.find(c =>
+                      rotuloCategoria(c, mostrarEmojis).trim().toLowerCase() === v
+                      || c.nome.trim().toLowerCase() === v,
+                    )?.id ?? '');
                   }}
                 />
                 <datalist id="cats-sem-meta">
