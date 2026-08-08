@@ -4,22 +4,30 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
+// O AppLayout é montado por página, então este guard remonta a cada navegação.
+// Sem lembrar que a sessão já foi validada, toda troca de aba escondia a tela
+// atrás do spinner enquanto o getSession() ia e voltava.
+let sessaoValidada = false;
+
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [verificando, setVerificando] = useState(true);
+  const [verificando, setVerificando] = useState(!sessaoValidada);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       if (!data.session && pathname !== '/login') {
+        sessaoValidada = false;
         router.replace('/login');
       } else {
+        sessaoValidada = true;
         setVerificando(false);
       }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!session && pathname !== '/login') {
+        sessaoValidada = false;
         router.replace('/login');
       }
     });

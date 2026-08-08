@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+/* As fontes vêm do next/font (layout.tsx), servidas pelo próprio domínio. Um
+   @import do fonts.googleapis.com aqui bloqueava a primeira pintura num
+   domínio de terceiros — a tela ficava em branco até ele responder. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -119,7 +121,7 @@
 
   /* Data numbers — monospace */
   .data-num {
-    font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+    font-family: var(--font-mono), ui-monospace, monospace;
     font-feature-settings: 'tnum';
   }
 
