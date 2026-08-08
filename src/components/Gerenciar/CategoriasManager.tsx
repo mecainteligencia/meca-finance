@@ -293,44 +293,42 @@ export default function CategoriasManager({ initialEditId }: Props) {
           <p className="text-xs text-zinc-400 mt-1">Exibido na coluna &quot;Previsto&quot; ao lado do mês atual na Visão Anual.</p>
         </div>
 
-        {/* Meta — só faz sentido para variáveis */}
-        {form.tipo_custo === 'variavel' && (
-          <div>
-            <label className="label">Meta de gasto mensal (opcional)</label>
-            <div className="flex gap-2">
-              <input type="number" step="0.01" min="0" className="input flex-1" value={form.limite_orcamento}
-                onChange={e => setForm(f => ({ ...f, limite_orcamento: e.target.value }))}
-                placeholder="Ex: 800,00 — deixe vazio para não definir meta" />
-              {editando && editando !== 'novo' && (
-                <button type="button" onClick={buscarSugestaoMeta} disabled={buscandoMeta}
-                  className="btn-ghost border border-zinc-300 flex items-center gap-1.5 px-3 py-2 text-xs whitespace-nowrap">
-                  {buscandoMeta ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="text-[#B5ED7A]" />}
-                  Sugerir valor
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-zinc-400 mt-1">Você recebe um alerta ao atingir 80% e ao ultrapassar 100%.</p>
+        {/* Meta — vale para fixo e variável */}
+        <div>
+        <label className="label">Meta de gasto mensal (opcional)</label>
+        <div className="flex gap-2">
+          <input type="number" step="0.01" min="0" className="input flex-1" value={form.limite_orcamento}
+            onChange={e => setForm(f => ({ ...f, limite_orcamento: e.target.value }))}
+            placeholder="Ex: 800,00 — deixe vazio para não definir meta" />
+          {editando && editando !== 'novo' && (
+            <button type="button" onClick={buscarSugestaoMeta} disabled={buscandoMeta}
+              className="btn-ghost border border-zinc-300 flex items-center gap-1.5 px-3 py-2 text-xs whitespace-nowrap">
+              {buscandoMeta ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="text-[#B5ED7A]" />}
+              Sugerir valor
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-zinc-400 mt-1">Você recebe um alerta ao atingir 80% e ao ultrapassar 100%.</p>
 
-            {/* Sugestão de meta por IA */}
-            {sugestaoMeta && !buscandoMeta && (
-              <div className="mt-2 px-3 py-2.5 rounded-xl bg-[#B5ED7A]/5 border border-[#B5ED7A]/20 text-xs space-y-1">
-                <div className="flex items-center gap-1.5 text-[#B5ED7A] font-medium">
-                  <Sparkles size={11} />
-                  Sugestão da IA
-                </div>
-                <p className="text-zinc-600 dark:text-[#B8B8B8]">
-                  Média dos últimos 3 meses: <b>{formatarMoeda(sugestaoMeta.media_historico)}</b>
-                  {' · '}Sugestão de meta: <b className="text-[#B5ED7A]">{formatarMoeda(sugestaoMeta.valor_sugerido)}</b>
-                </p>
-                <p className="text-zinc-500 dark:text-[#888] italic">{sugestaoMeta.raciocinio}</p>
-                <button type="button" onClick={() => { setForm(f => ({ ...f, limite_orcamento: sugestaoMeta.valor_sugerido.toFixed(2) })); setSugestaoMeta(null); }}
-                  className="text-[#B5ED7A] font-semibold hover:text-[#c5f58a] underline mt-0.5">
-                  Usar este valor
-                </button>
-              </div>
-            )}
+        {/* Sugestão de meta por IA */}
+        {sugestaoMeta && !buscandoMeta && (
+          <div className="mt-2 px-3 py-2.5 rounded-xl bg-[#B5ED7A]/5 border border-[#B5ED7A]/20 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 text-[#B5ED7A] font-medium">
+              <Sparkles size={11} />
+              Sugestão da IA
+            </div>
+            <p className="text-zinc-600 dark:text-[#B8B8B8]">
+              Média dos últimos 3 meses: <b>{formatarMoeda(sugestaoMeta.media_historico)}</b>
+              {' · '}Sugestão de meta: <b className="text-[#B5ED7A]">{formatarMoeda(sugestaoMeta.valor_sugerido)}</b>
+            </p>
+            <p className="text-zinc-500 dark:text-[#888] italic">{sugestaoMeta.raciocinio}</p>
+            <button type="button" onClick={() => { setForm(f => ({ ...f, limite_orcamento: sugestaoMeta.valor_sugerido.toFixed(2) })); setSugestaoMeta(null); }}
+              className="text-[#B5ED7A] font-semibold hover:text-[#c5f58a] underline mt-0.5">
+              Usar este valor
+            </button>
           </div>
         )}
+        </div>
 
         <div className="flex gap-2 justify-end pt-1">
           <button onClick={cancelar} className="btn-ghost flex items-center gap-1.5 border border-zinc-300 py-2">
@@ -369,7 +367,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
           </div>
           <p className="text-xs text-zinc-500 dark:text-[#B8B8B8]">
             {c.tipo_custo === 'fixo' ? 'Fixo' : 'Variável'}
-            {c.tipo_custo === 'variavel' && c.limite_orcamento > 0 && ` · Meta ${formatarMoeda(c.limite_orcamento)}`}
+            {c.limite_orcamento > 0 && ` · Meta ${formatarMoeda(c.limite_orcamento)}`}
             {c.metodo_pagamento_id && (() => {
               const m = metodos.find(x => x.id === c.metodo_pagamento_id);
               return m ? ` · ${m.nome}` : null;

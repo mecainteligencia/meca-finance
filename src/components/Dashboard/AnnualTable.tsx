@@ -270,7 +270,7 @@ export default function AnnualTable({ ano }: Props) {
   // Fundos sólidos (mesclados sobre #18181B) para as linhas de título,
   // sólidos para funcionarem também na célula sticky durante o scroll.
   const BG_TITULO: Record<string, string> = {
-    fixo: '#1F2732', variavel: '#2F291C',
+    fixo: '#1F2732', variavel: '#1F2732',
     essencial: '#1B2E2A', importante: '#332C1C', superfluo: '#27292E',
   };
 
@@ -332,7 +332,7 @@ export default function AnnualTable({ ano }: Props) {
         {/* Header do grupo (carrega o total e o previsto do grupo) */}
         <tr onClick={onToggle} className="cursor-pointer select-none transition-colors border-b border-white/5" style={{ background: bg }}>
           <td className="sticky left-0 px-3 py-2.5 border-r border-white/5" style={{ background: bg }}>
-            <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest" style={{ color: cor }}>
+            <span className="flex items-center gap-1.5 text-base font-bold uppercase tracking-widest" style={{ color: cor }}>
               {aberto ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               {titulo}
             </span>
@@ -517,7 +517,7 @@ export default function AnnualTable({ ano }: Props) {
                     tipoCusto="variavel"
                     cats={variaveisAtivas}
                     totais={totVariaveis}
-                    cor="#fbbf24"
+                    cor="#60a5fa"
                     aberto={variaveisAberto}
                     onToggle={() => setVariaveisAberto(v => !v)}
                   />
