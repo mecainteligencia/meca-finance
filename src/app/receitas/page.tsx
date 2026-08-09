@@ -155,9 +155,12 @@ export default function ReceitasPage() {
     }
   }
 
+  // Falta receber: recorrentes do mês que ainda não têm entrada vinculada nem candidata.
   const totalPrevisto = previstasNoMes
     .filter(r => !recebidoPor.has(r.id) && !candidatos.has(r.id))
     .reduce((s, r) => s + r.valor, 0);
+  // O previsto do mês é o quadro completo: o que já caiu mais o que ainda deve cair.
+  const totalGeralPrevisto = total + totalPrevisto;
 
   const hoje = new Date();
   const mesFuturo = filtro.ano > hoje.getFullYear() ||
@@ -262,21 +265,34 @@ export default function ReceitasPage() {
           </button>
         </div>
 
-        {/* Total */}
+        {/* Total: previsto do mês, e o quanto dele já entrou */}
         <div className="card p-5 flex items-center gap-4">
-          <span className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <span className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
             <TrendingUp size={22} />
           </span>
-          <div>
-            <p className="text-xs text-zinc-500 dark:text-[#888]">Total de receitas no mês</p>
-            <p className="text-2xl font-display font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {formatarMoeda(total)}
-            </p>
-            {totalPrevisto > 0 && (
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5 tabular-nums">
-                + {formatarMoeda(totalPrevisto)} previsto (recorrentes)
+          <div className="flex flex-wrap items-end gap-x-10 gap-y-3 min-w-0">
+            <div>
+              <p className="text-xs text-zinc-500 dark:text-[#888]">Total previsto</p>
+              <p className="text-2xl font-display font-bold text-zinc-900 dark:text-white tabular-nums">
+                {formatarMoeda(totalGeralPrevisto)}
               </p>
-            )}
+            </div>
+            <div>
+              <p className="text-xs text-zinc-500 dark:text-[#888]">Total recebido</p>
+              <p className="text-xl font-display font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {formatarMoeda(total)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-zinc-500 dark:text-[#888]">Falta receber</p>
+              <p className={`text-xl font-display font-semibold tabular-nums ${
+                totalPrevisto > 0
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-zinc-400 dark:text-[#555]'
+              }`}>
+                {formatarMoeda(totalPrevisto)}
+              </p>
+            </div>
           </div>
         </div>
 
