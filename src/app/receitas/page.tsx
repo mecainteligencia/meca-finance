@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Pencil, TrendingUp, Repeat, CheckCircle2, CalendarClock, Loader2, Link2 } from 'lucide-react';
+import { Plus, Trash2, Pencil, TrendingUp, Repeat, CheckCircle2, CalendarClock, Loader2, Link2, HelpCircle, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import AppLayout from '@/components/Layout/AppLayout';
 import MonthSelector from '@/components/Dashboard/MonthSelector';
 import TransactionModal from '@/components/TransactionForm/TransactionModal';
@@ -85,6 +85,7 @@ export default function ReceitasPage() {
   const [sugestaoRec, setSugestaoRec] = useState<Partial<ReceitaRecorrente> | undefined>(undefined);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [vinculando, setVinculando] = useState<ReceitaRecorrente | null>(null);
+  const [ajudaAberta, setAjudaAberta] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -309,6 +310,39 @@ export default function ReceitasPage() {
             >
               <Plus size={13} /> Recorrente
             </button>
+          </div>
+
+          {/* "Recorrente" sugere repetição sem fim, e o campo meses aceita 1 —
+              é assim que se registra uma entrada única que ainda vai cair. */}
+          <button
+            onClick={() => setAjudaAberta(v => !v)}
+            className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold
+                       text-zinc-500 dark:text-[#888] hover:text-zinc-800 dark:hover:text-white transition-colors"
+          >
+            <HelpCircle size={13} />
+            Vou receber algo só uma vez. Como registro?
+            {ajudaAberta ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+
+          <div className="grid transition-[grid-template-rows] duration-300 ease-in-out"
+            style={{ gridTemplateRows: ajudaAberta ? '1fr' : '0fr' }}>
+            <div className="overflow-hidden">
+              <div className="mb-4 rounded-xl border border-zinc-200/60 dark:border-white/5
+                              bg-zinc-50 dark:bg-white/[0.02] p-4 text-xs space-y-2">
+                <p className="text-zinc-500 dark:text-[#B8B8B8] leading-relaxed">
+                  Cadastre como recorrente com <strong>meses = 1</strong>. Ela vale só no mês de
+                  início e aparece na <strong>Projeção</strong> apenas nele.
+                </p>
+                <p className="flex items-start gap-1.5 text-[#5a7d2a] dark:text-[#B5ED7A]">
+                  <ArrowRight size={12} className="mt-0.5 shrink-0" />
+                  <span>Serve para projeto fechado, 13º, bônus — qualquer entrada que você já sabe que vem.</span>
+                </p>
+                <p className="text-zinc-400 dark:text-[#666] leading-relaxed">
+                  Entradas que já caíram não precisam disso: elas entram sozinhas na média que a
+                  Projeção usa nos meses sem recorrente cadastrada.
+                </p>
+              </div>
+            </div>
           </div>
 
           {previstasNoMes.length === 0 ? (

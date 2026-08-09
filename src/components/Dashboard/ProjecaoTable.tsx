@@ -12,16 +12,18 @@ import type { MetodoPagamento } from '@/types';
 
 /** Um item do bloco de ajuda: o que a linha é, e o que fazer para melhorá-la. */
 function Explicacao({ titulo, acao, children }: {
-  titulo: string; acao: string; children: React.ReactNode;
+  titulo: string; acao?: string; children: React.ReactNode;
 }) {
   return (
     <div>
       <p className="font-semibold text-zinc-800 dark:text-zinc-200">{titulo}</p>
       <p className="text-zinc-500 dark:text-[#B8B8B8] mt-0.5 leading-relaxed">{children}</p>
-      <p className="flex items-start gap-1.5 mt-1.5 text-[#5a7d2a] dark:text-[#B5ED7A]">
-        <ArrowRight size={12} className="mt-0.5 shrink-0" />
-        <span>{acao}</span>
-      </p>
+      {acao && (
+        <p className="flex items-start gap-1.5 mt-1.5 text-[#5a7d2a] dark:text-[#B5ED7A]">
+          <ArrowRight size={12} className="mt-0.5 shrink-0" />
+          <span>{acao}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -270,30 +272,24 @@ export default function ProjecaoTable() {
         <div className="overflow-hidden">
           <div className="mt-3 rounded-xl border border-zinc-200/60 dark:border-white/5
                           bg-zinc-50 dark:bg-white/[0.02] p-4 space-y-4 text-xs">
-            <Explicacao titulo="Receita prevista" acao="Cadastre em Receitas → Recorrente, com a duração real no campo “meses”.">
-              Soma das receitas recorrentes que valem naquele mês. Nos meses sem nenhuma cadastrada
-              {projecao.some(m => m.receitaEstimada) && <> — marcados com <strong>*</strong></>}, usa
-              sua média histórica de <strong>R$ {nf.format(receitaMedia)}</strong>, para não anunciar
-              rombo onde só falta cadastro.
+            <Explicacao titulo="Receita prevista" acao="Cadastre em Receitas → Recorrente, com a duração no campo “meses”. Para uma entrada única no futuro, cadastre com meses = 1.">
+              Recorrentes que valem naquele mês. Sem nenhuma cadastrada
+              {projecao.some(m => m.receitaEstimada) && <> (meses com <strong>*</strong>)</>}, usa
+              sua média de <strong>R$ {nf.format(receitaMedia)}</strong>.
             </Explicacao>
 
-            <Explicacao titulo="Contas e parcelas" acao="Cadastre suas contas fixas em Contas a Pagar, com valor previsto. O que não estiver lá vira média, na linha de baixo.">
-              As contas cadastradas em <strong>Contas a Pagar</strong> que vencem naquele mês, mais as
-              <strong> parcelas de cartão já lançadas</strong>. São valores e datas que o sistema já
-              conhece — não é estimativa. Fatura do cartão não entra como conta para não contar duas
-              vezes o mesmo gasto.
+            <Explicacao titulo="Contas e parcelas" acao="Cadastre suas contas fixas em Contas a Pagar, com valor previsto.">
+              Contas de <strong>Contas a Pagar</strong> que vencem no mês, mais parcelas de cartão já
+              lançadas. Valores que o sistema já conhece.
             </Explicacao>
 
-            <Explicacao titulo="Gastos do dia a dia" acao="Mantenha os lançamentos em dia — a média melhora a cada mês fechado.">
-              Média do que você gastou <strong>fora</strong> das contas cadastradas e do cartão, nos
-              meses fechados. Hoje a base é de <strong>{mesesBase} {mesesBase === 1 ? 'mês' : 'meses'}</strong>.
-              Meses anteriores ao início do uso do app não entram na conta. Você pode editar o valor
-              acima se souber que o padrão vai mudar.
+            <Explicacao titulo="Gastos do dia a dia" acao="Mantenha os lançamentos em dia. Edite o valor acima se souber que o padrão vai mudar.">
+              Média do que você gastou fora disso, nos meses fechados.
+              Base: <strong>{mesesBase} {mesesBase === 1 ? 'mês' : 'meses'}</strong>.
             </Explicacao>
 
-            <Explicacao titulo="Sobra prevista" acao="Se um mês fecha negativo, olhe a linha de contas e parcelas: normalmente é uma fatura pesada ou um parcelamento terminando.">
-              Receita prevista menos contas e parcelas menos os gastos do dia a dia. É quanto deve sobrar (ou
-              faltar) naquele mês, considerando o mês inteiro — inclusive o que já passou dele.
+            <Explicacao titulo="Sobra prevista">
+              Receita menos as duas linhas acima, considerando o mês inteiro.
             </Explicacao>
           </div>
         </div>
