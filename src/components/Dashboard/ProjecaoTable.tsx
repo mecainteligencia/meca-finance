@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Loader2, TrendingUp, Pencil, Check } from 'lucide-react';
+import { Loader2, TrendingUp, Pencil, Check, HelpCircle, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
   montarProjecao, mediaMensal, somarMeses, chaveMes,
@@ -9,6 +9,22 @@ import {
 } from '@/lib/projecao';
 import { ehTransferenciaInterna, ehPagamentoFatura } from '@/lib/contasInternas';
 import type { MetodoPagamento } from '@/types';
+
+/** Um item do bloco de ajuda: o que a linha é, e o que fazer para melhorá-la. */
+function Explicacao({ titulo, acao, children }: {
+  titulo: string; acao: string; children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <p className="font-semibold text-zinc-800 dark:text-zinc-200">{titulo}</p>
+      <p className="text-zinc-500 dark:text-[#B8B8B8] mt-0.5 leading-relaxed">{children}</p>
+      <p className="flex items-start gap-1.5 mt-1.5 text-[#5a7d2a] dark:text-[#B5ED7A]">
+        <ArrowRight size={12} className="mt-0.5 shrink-0" />
+        <span>{acao}</span>
+      </p>
+    </div>
+  );
+}
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,6 +40,8 @@ export default function ProjecaoTable() {
   const [gastoVariavel, setGastoVariavel] = useState(0);
   const [mediaSugerida, setMediaSugerida] = useState(0);
   const [receitaMedia, setReceitaMedia] = useState(0);
+  const [mesesBase, setMesesBase] = useState(0);
+  const [ajudaAberta, setAjudaAberta] = useState(false);
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState('');
 
@@ -116,6 +134,7 @@ export default function ProjecaoTable() {
     const mediaReceita = mediaMensal(meses.map(k => receitaPorMes.get(k) ?? 0));
     setMediaSugerida(media);
     setReceitaMedia(mediaReceita);
+    setMesesBase(meses.length);
     // Só sobrescreve a estimativa enquanto o usuário não tiver ajustado à mão.
     setGastoVariavel(v => (v === 0 ? media : v));
 
@@ -225,17 +244,63 @@ export default function ProjecaoTable() {
               estimado={projecao.map(m => m.receitaEstimada)} />
             {/* Contas cadastradas e parcelas de cartão vão juntas: são a mesma
                 natureza — despesa com registro, valor e data já conhecidos. */}
-            <Linha label="Já marcado" cor="#f87171"
+            <Linha label="Contas e parcelas" cor="#f87171"
               valores={projecao.map(m => m.contasFixas + m.parcelasCartao)} />
-            <Linha label="Estimativa do resto" cor="#fbbf24"
+            <Linha label="Gastos do dia a dia" cor="#fbbf24"
               valores={projecao.map(m => m.gastoVariavel)} />
             <Linha label="Sobra prevista" valores={projecao.map(m => m.sobra)} forte />
           </tbody>
         </table>
       </div>
 
+      {/* Explicação sob demanda: a tabela é curta, mas cada linha vem de uma
+          fonte diferente — e o que dá para fazer para melhorar cada uma muda. */}
+      <button
+        onClick={() => setAjudaAberta(v => !v)}
+        className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold
+                   text-zinc-500 dark:text-[#888] hover:text-zinc-800 dark:hover:text-white transition-colors"
+      >
+        <HelpCircle size={13} />
+        Como esta projeção é calculada
+        {ajudaAberta ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+      </button>
+
+      <div className="grid transition-[grid-template-rows] duration-300 ease-in-out"
+        style={{ gridTemplateRows: ajudaAberta ? '1fr' : '0fr' }}>
+        <div className="overflow-hidden">
+          <div className="mt-3 rounded-xl border border-zinc-200/60 dark:border-white/5
+                          bg-zinc-50 dark:bg-white/[0.02] p-4 space-y-4 text-xs">
+            <Explicacao titulo="Receita prevista" acao="Cadastre em Receitas → Recorrente, com a duração real no campo “meses”.">
+              Soma das receitas recorrentes que valem naquele mês. Nos meses sem nenhuma cadastrada
+              {projecao.some(m => m.receitaEstimada) && <> — marcados com <strong>*</strong></>}, usa
+              sua média histórica de <strong>R$ {nf.format(receitaMedia)}</strong>, para não anunciar
+              rombo onde só falta cadastro.
+            </Explicacao>
+
+            <Explicacao titulo="Contas e parcelas" acao="Cadastre suas contas fixas em Contas a Pagar, com valor previsto. O que não estiver lá vira média, na linha de baixo.">
+              As contas cadastradas em <strong>Contas a Pagar</strong> que vencem naquele mês, mais as
+              <strong> parcelas de cartão já lançadas</strong>. São valores e datas que o sistema já
+              conhece — não é estimativa. Fatura do cartão não entra como conta para não contar duas
+              vezes o mesmo gasto.
+            </Explicacao>
+
+            <Explicacao titulo="Gastos do dia a dia" acao="Mantenha os lançamentos em dia — a média melhora a cada mês fechado.">
+              Média do que você gastou <strong>fora</strong> das contas cadastradas e do cartão, nos
+              meses fechados. Hoje a base é de <strong>{mesesBase} {mesesBase === 1 ? 'mês' : 'meses'}</strong>.
+              Meses anteriores ao início do uso do app não entram na conta. Você pode editar o valor
+              acima se souber que o padrão vai mudar.
+            </Explicacao>
+
+            <Explicacao titulo="Sobra prevista" acao="Se um mês fecha negativo, olhe a linha de contas e parcelas: normalmente é uma fatura pesada ou um parcelamento terminando.">
+              Receita prevista menos contas e parcelas menos os gastos do dia a dia. É quanto deve sobrar (ou
+              faltar) naquele mês, considerando o mês inteiro — inclusive o que já passou dele.
+            </Explicacao>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2 mt-3 text-xs text-zinc-500 dark:text-[#888]">
-        <span>Outros gastos estimados em</span>
+        <span>Gastos do dia a dia estimados em</span>
         {editando ? (
           <>
             <input
