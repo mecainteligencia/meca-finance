@@ -1,0 +1,233 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { Loader2, TrendingUp, Pencil, Check } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import {
+  montarProjecao, mediaGastoVariavel, somarMeses, chaveMes,
+  type DadosProjecao, type ContaProjecao, type RecorrenteProjecao, type PagamentoProjecao,
+} from '@/lib/projecao';
+import type { MetodoPagamento, Categoria } from '@/types';
+
+const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MESES_PROJETADOS = 6;
+/** Base da média do gasto variável: meses fechados, sem contar o corrente. */
+const MESES_MEDIA = 3;
+
+export default function ProjecaoTable() {
+  // Guarda os dados crus, não a projeção pronta: assim a estimativa editável
+  // recompõe a tabela pela própria lib, sem duplicar a regra aqui na tela.
+  const [dados, setDados] = useState<Omit<DadosProjecao, 'gastoVariavel'> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [gastoVariavel, setGastoVariavel] = useState(0);
+  const [mediaSugerida, setMediaSugerida] = useState(0);
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState('');
+
+  const carregar = useCallback(async () => {
+    setLoading(true);
+    const hoje = new Date();
+    const ano = hoje.getFullYear();
+    const mes = hoje.getMonth() + 1;
+
+    // Janela de busca: do início da média até o fim da projeção. O limite superior é
+    // o primeiro dia do mês seguinte, com `lt` — montar "dia 31" produziria datas
+    // inexistentes como 2027-02-31, que o Postgres recusa.
+    const ini = somarMeses(ano, mes, -MESES_MEDIA);
+    const fim = somarMeses(ano, mes, MESES_PROJETADOS + 1);
+    const de = `${ini.ano}-${String(ini.mes).padStart(2, '0')}-01`;
+    const ateExclusivo = `${fim.ano}-${String(fim.mes).padStart(2, '0')}-01`;
+
+    const [{ data: recs }, { data: contas }, { data: pagos }, { data: mets }, { data: cats }, { data: trans }] =
+      await Promise.all([
+        supabase.from('receitas_recorrentes').select('valor, inicio, meses').eq('ativo', true),
+        supabase.from('contas_agendadas')
+          .select('id, valor_previsto, tipo, ano_inicio, mes_inicio, total_parcelas')
+          .eq('ativo', true)
+          .not('valor_previsto', 'is', null),
+        supabase.from('pagamentos_mensais').select('conta_id, ano, mes').eq('pago', true),
+        supabase.from('metodos_pagamento').select('id, tipo'),
+        supabase.from('categorias').select('id, tipo_custo'),
+        supabase.from('transacoes')
+          .select('valor, data_fatura, metodo_pagamento_id, categoria_id')
+          .lt('valor', 0)
+          .gte('data_fatura', de)
+          .lt('data_fatura', ateExclusivo),
+      ]);
+
+    const cartaoIds = new Set(
+      ((mets ?? []) as MetodoPagamento[]).filter(m => m.tipo === 'cartao_credito').map(m => m.id),
+    );
+    // Só categoria variável alimenta a média. Sem esse filtro, aluguel pago no
+    // débito entraria na média E de novo em "Contas fixas" — a mesma despesa
+    // contada duas vezes, empurrando a Sobra prevista para baixo sem motivo.
+    const variaveisIds = new Set(
+      ((cats ?? []) as Categoria[]).filter(c => c.tipo_custo === 'variavel').map(c => c.id),
+    );
+
+    const parcelasPorMes = new Map<string, number>();
+    const variavelPorMes = new Map<string, number>();
+    for (const t of (trans ?? []) as
+      { valor: number; data_fatura: string; metodo_pagamento_id: string; categoria_id: string | null }[]) {
+      if (!t.data_fatura) continue;
+      const [a, m] = t.data_fatura.split('-').map(Number);
+      const k = chaveMes(a, m);
+      const abs = Math.abs(t.valor);
+      const futuro = a * 12 + m > ano * 12 + mes;
+      // Cartão futuro é compromisso já assumido; entra na própria linha.
+      if (cartaoIds.has(t.metodo_pagamento_id)) {
+        if (futuro) parcelasPorMes.set(k, (parcelasPorMes.get(k) ?? 0) + abs);
+        continue;
+      }
+      // Base da média: meses fechados (o corrente está pela metade e puxaria para baixo).
+      if (!futuro && k !== chaveMes(ano, mes) && t.categoria_id && variaveisIds.has(t.categoria_id)) {
+        variavelPorMes.set(k, (variavelPorMes.get(k) ?? 0) + abs);
+      }
+    }
+
+    const media = mediaGastoVariavel([...variavelPorMes.values()]);
+    setMediaSugerida(media);
+    // Só sobrescreve a estimativa enquanto o usuário não tiver ajustado à mão.
+    setGastoVariavel(atual => (atual === 0 ? media : atual));
+
+    setDados({
+      ano, mes, meses: MESES_PROJETADOS,
+      recorrentes: (recs ?? []) as RecorrenteProjecao[],
+      contas: (contas ?? []) as ContaProjecao[],
+      pagamentos: (pagos ?? []) as PagamentoProjecao[],
+      parcelasPorMes,
+    });
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { carregar(); }, [carregar]);
+
+  // A estimativa muda sem ir ao banco: a lib recompõe a tabela na hora.
+  const projecao = dados ? montarProjecao({ ...dados, gastoVariavel }) : [];
+
+  function salvarEstimativa() {
+    const v = parseFloat(rascunho.replace(/\./g, '').replace(',', '.'));
+    if (!isNaN(v) && v >= 0) setGastoVariavel(v);
+    setEditando(false);
+  }
+
+  if (loading) {
+    return (
+      <div className="card p-5 h-40 flex items-center justify-center">
+        <Loader2 className="animate-spin" style={{ color: '#B5ED7A' }} />
+      </div>
+    );
+  }
+
+  const fmt = (v: number) => (Math.abs(v) < 0.005 ? '—' : nf.format(v));
+  const BG = '#1F2123';
+
+  function Linha({ label, valores, cor, forte, sub }: {
+    label: string; valores: number[]; cor?: string; forte?: boolean; sub?: boolean;
+  }) {
+    const pad = sub ? 'py-1.5' : 'py-2.5';
+    return (
+      <tr className="border-b border-white/[0.04]" style={{ background: BG }}>
+        <td className={`sticky left-0 px-3 ${pad} ${sub ? 'pl-6' : ''} border-r border-white/5`} style={{ background: BG }}>
+          <span className={sub
+            ? 'text-[11px] font-medium text-white/45'
+            : `text-sm ${forte ? 'font-bold text-white' : 'font-semibold text-white/80'}`}>
+            {label}
+          </span>
+        </td>
+        {valores.map((v, i) => (
+          <td key={i}
+            className={`px-2 ${pad} text-right tabular-nums data-num ${sub ? 'text-[11px]' : 'text-xs'} ${
+              forte ? 'font-bold' : 'font-medium'
+            }`}
+            style={{
+              color: cor ?? (v >= 0 ? '#B5ED7A' : '#fb7185'),
+              opacity: Math.abs(v) < 0.005 ? 0.3 : 1,
+            }}>
+            {fmt(v)}
+          </td>
+        ))}
+      </tr>
+    );
+  }
+
+  return (
+    <div className="card p-5 animate-fade-in">
+      <div className="flex items-start gap-3 mb-4">
+        <span className="p-2 rounded-xl bg-[#B5ED7A]/10 shrink-0">
+          <TrendingUp size={16} className="text-[#B5ED7A]" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white">
+            Projeção dos próximos meses
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-[#888] mt-0.5">
+            Estimativa, não histórico. O mês atual fica de fora — ele está na Visão Anual.
+          </p>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-white/5">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="bg-[#1F2123] border-b border-white/5">
+              <th className="sticky left-0 bg-[#1F2123] px-3 py-3 text-left text-xs font-bold
+                             text-[#B8B8B8] uppercase tracking-wider z-10 border-r border-white/5 min-w-[190px]">
+                Projeção
+              </th>
+              {projecao.map(m => (
+                <th key={`${m.ano}-${m.mes}`}
+                  className="px-3 py-3 text-center text-xs font-bold uppercase tracking-wider text-[#888] min-w-[80px]">
+                  {MESES[m.mes - 1]}
+                  {m.mes === 1 && <span className="text-[#555]"> {String(m.ano).slice(2)}</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.04]">
+            <Linha label="Receita prevista" valores={projecao.map(m => m.receitaPrevista)} cor="#34d399" />
+            <Linha label="Contas fixas" valores={projecao.map(m => m.contasFixas)} cor="#f87171" sub />
+            <Linha label="Parcelas de cartão" valores={projecao.map(m => m.parcelasCartao)} cor="#fb7185" sub />
+            <Linha label="Gasto variável estimado" valores={projecao.map(m => m.gastoVariavel)} cor="#fbbf24" sub />
+            <Linha label="Sobra prevista" valores={projecao.map(m => m.sobra)} forte />
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 mt-3 text-xs text-zinc-500 dark:text-[#888]">
+        <span>Gasto variável estimado em</span>
+        {editando ? (
+          <>
+            <input
+              autoFocus
+              value={rascunho}
+              onChange={e => setRascunho(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') salvarEstimativa(); if (e.key === 'Escape') setEditando(false); }}
+              className="w-24 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181B]
+                         px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 tabular-nums"
+            />
+            <button onClick={salvarEstimativa} className="p-1 rounded-lg text-[#B5ED7A] hover:bg-[#B5ED7A]/10">
+              <Check size={13} />
+            </button>
+          </>
+        ) : (
+          <button
+            onClick={() => { setRascunho(gastoVariavel.toFixed(2).replace('.', ',')); setEditando(true); }}
+            className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300 hover:text-[#B5ED7A] tabular-nums"
+          >
+            R$ {nf.format(gastoVariavel)} <Pencil size={11} />
+          </button>
+        )}
+        <span>
+          por mês — média dos últimos {MESES_MEDIA} meses fechados
+          {mediaSugerida > 0 && gastoVariavel !== mediaSugerida && (
+            <button onClick={() => setGastoVariavel(mediaSugerida)} className="ml-1.5 underline hover:text-zinc-700 dark:hover:text-zinc-300">
+              voltar para R$ {nf.format(mediaSugerida)}
+            </button>
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}

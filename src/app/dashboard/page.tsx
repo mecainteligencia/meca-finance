@@ -3,13 +3,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Plus, LayoutGrid, ListChecks, PenLine, Camera, FileSpreadsheet, X, PanelLeftClose, PanelLeftOpen, MessageSquare } from 'lucide-react';
+import { Plus, LayoutGrid, ListChecks, PenLine, Camera, FileSpreadsheet, X, PanelLeftClose, PanelLeftOpen, MessageSquare, TrendingUp } from 'lucide-react';
 import AppLayout from '@/components/Layout/AppLayout';
 import Portal from '@/components/ui/Portal';
 import MonthSelector from '@/components/Dashboard/MonthSelector';
 import SummaryCards from '@/components/Dashboard/SummaryCards';
 import TransactionTable from '@/components/Dashboard/TransactionTable';
 import AnnualTable from '@/components/Dashboard/AnnualTable';
+import ProjecaoTable from '@/components/Dashboard/ProjecaoTable';
 import MonthlyInsight from '@/components/Dashboard/MonthlyInsight';
 import TransactionModal from '@/components/TransactionForm/TransactionModal';
 import { supabase } from '@/lib/supabase';
@@ -79,7 +80,7 @@ export default function DashboardPage() {
   const [modalAberto, setModalAberto] = useState(false);
   const [seletorAberto, setSeletorAberto] = useState(false);
   const [transacaoEditar, setTransacaoEditar] = useState<import('@/types').Transacao | undefined>(undefined);
-  const [aba, setAba] = useState<'resumo' | 'transacoes'>('resumo');
+  const [aba, setAba] = useState<'resumo' | 'transacoes' | 'projecao'>('resumo');
   // Categoria escolhida na Visão Anual; a tabela remonta ao trocar de aba e já nasce filtrada.
   const [catFiltro, setCatFiltro] = useState<{ id: string; nome: string } | null>(null);
 
@@ -302,6 +303,17 @@ export default function DashboardPage() {
             >
               <ListChecks size={14} /> Transações
             </button>
+            <button
+              onClick={() => setAba('projecao')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                aba === 'projecao'
+                  ? 'text-[#131316] dark:text-[#131316]'
+                  : 'text-zinc-500 dark:text-[#888] hover:text-zinc-800 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/5'
+              }`}
+              style={aba === 'projecao' ? { background: '#B5ED7A', boxShadow: '0 0 16px rgba(181,237,122,0.3)' } : {}}
+            >
+              <TrendingUp size={14} /> Projeção
+            </button>
           </div>
           <div className="flex items-center gap-2 ml-auto">
             <MonthSelector filtro={filtro} onChange={setFiltro} />
@@ -351,7 +363,9 @@ export default function DashboardPage() {
 
           {/* Painel direito: tabela */}
           <div className="flex flex-col gap-4 min-w-0">
-            {aba === 'resumo' ? (
+            {aba === 'projecao' ? (
+              <ProjecaoTable />
+            ) : aba === 'resumo' ? (
               <AnnualTable
                 ano={filtro.ano}
                 onVerTransacoes={c => { setCatFiltro({ id: c.id, nome: c.nome }); setAba('transacoes'); }}
