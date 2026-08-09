@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { Loader2, TrendingUp, Pencil, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
-  montarProjecao, mediaGastoVariavel, somarMeses, chaveMes,
+  montarProjecao, mediaMensal, somarMeses, chaveMes,
   type DadosProjecao, type ContaProjecao, type RecorrenteProjecao,
 } from '@/lib/projecao';
+import { ehTransferenciaInterna, ehPagamentoFatura } from '@/lib/contasInternas';
 import type { MetodoPagamento } from '@/types';
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -22,6 +23,7 @@ export default function ProjecaoTable() {
   const [loading, setLoading] = useState(true);
   const [gastoVariavel, setGastoVariavel] = useState(0);
   const [mediaSugerida, setMediaSugerida] = useState(0);
+  const [receitaMedia, setReceitaMedia] = useState(0);
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState('');
 
@@ -39,7 +41,7 @@ export default function ProjecaoTable() {
     const de = `${ini.ano}-${String(ini.mes).padStart(2, '0')}-01`;
     const ateExclusivo = `${fim.ano}-${String(fim.mes).padStart(2, '0')}-01`;
 
-    const [{ data: recs }, { data: contas }, { data: mets }, { data: trans }] =
+    const [{ data: recs }, { data: contas }, { data: mets }, { data: termos }, { data: trans }] =
       await Promise.all([
         supabase.from('receitas_recorrentes').select('valor, inicio, meses').eq('ativo', true),
         supabase.from('contas_agendadas')
@@ -47,12 +49,14 @@ export default function ProjecaoTable() {
           .eq('ativo', true)
           .not('valor_previsto', 'is', null),
         supabase.from('metodos_pagamento').select('id, tipo'),
+        supabase.from('transferencia_termos').select('termo'),
         supabase.from('transacoes')
-          .select('valor, data_fatura, metodo_pagamento_id, categoria_id')
-          .lt('valor', 0)
+          .select('valor, data_fatura, descricao, metodo_pagamento_id, categoria_id')
           .gte('data_fatura', de)
           .lt('data_fatura', ateExclusivo),
       ]);
+
+    const termosTransf = ((termos ?? []) as { termo: string }[]).map(t => t.termo);
 
     const cartaoIds = new Set(
       ((mets ?? []) as MetodoPagamento[]).filter(m => m.tipo === 'cartao_credito').map(m => m.id),
@@ -67,31 +71,53 @@ export default function ProjecaoTable() {
 
     const parcelasPorMes = new Map<string, number>();
     const outrosPorMes = new Map<string, number>();
+    const receitaPorMes = new Map<string, number>();
+    // Meses em que o app teve movimento. Base da média: mês anterior ao início do
+    // uso é ausência de dado, não um mês de gasto zero — incluí-lo derrubaria a média.
+    const mesesComDados = new Set<string>();
     let jaGastoNoMes = 0;
+    const atual = ano * 12 + mes;
+
     for (const t of (trans ?? []) as
-      { valor: number; data_fatura: string; metodo_pagamento_id: string; categoria_id: string | null }[]) {
+      { valor: number; data_fatura: string; descricao: string;
+        metodo_pagamento_id: string; categoria_id: string | null }[]) {
       if (!t.data_fatura) continue;
+      // Pagamento de fatura não é gasto novo: as compras já entram uma a uma.
+      if (ehPagamentoFatura(t.descricao ?? '')) continue;
       const [a, m] = t.data_fatura.split('-').map(Number);
       const k = chaveMes(a, m);
-      const abs = Math.abs(t.valor);
       const absoluto = a * 12 + m;
-      const atual = ano * 12 + mes;
+      const passado = absoluto < atual;
+      if (passado) mesesComDados.add(k);
 
+      if (t.valor > 0) {
+        // Pix entre contas próprias não é receita — só o dinheiro trocando de bolso.
+        if (passado && !ehTransferenciaInterna(t.descricao ?? '', termosTransf)) {
+          receitaPorMes.set(k, (receitaPorMes.get(k) ?? 0) + t.valor);
+        }
+        continue;
+      }
+
+      const abs = Math.abs(t.valor);
       // Cartão do mês corrente em diante é compromisso já assumido: linha própria.
       if (cartaoIds.has(t.metodo_pagamento_id)) {
-        if (absoluto >= atual) parcelasPorMes.set(k, (parcelasPorMes.get(k) ?? 0) + abs);
+        if (!passado) parcelasPorMes.set(k, (parcelasPorMes.get(k) ?? 0) + abs);
         continue;
       }
       // Fora do cartão e fora do que já tem conta cadastrada = "outros gastos".
       if (t.categoria_id && categoriasComConta.has(t.categoria_id)) continue;
-      if (absoluto < atual) outrosPorMes.set(k, (outrosPorMes.get(k) ?? 0) + abs);
+      if (passado) outrosPorMes.set(k, (outrosPorMes.get(k) ?? 0) + abs);
       else if (absoluto === atual) jaGastoNoMes += abs;
     }
 
-    const media = mediaGastoVariavel([...outrosPorMes.values()]);
+    // Zero de mês em uso conta; mês sem dado nenhum não entra.
+    const meses = [...mesesComDados];
+    const media = mediaMensal(meses.map(k => outrosPorMes.get(k) ?? 0));
+    const mediaReceita = mediaMensal(meses.map(k => receitaPorMes.get(k) ?? 0));
     setMediaSugerida(media);
+    setReceitaMedia(mediaReceita);
     // Só sobrescreve a estimativa enquanto o usuário não tiver ajustado à mão.
-    setGastoVariavel(atual => (atual === 0 ? media : atual));
+    setGastoVariavel(v => (v === 0 ? media : v));
 
     setDados({
       ano, mes, meses: MESES_PROJETADOS,
@@ -99,6 +125,7 @@ export default function ProjecaoTable() {
       contas: (contas ?? []) as ContaProjecao[],
       parcelasPorMes,
       jaGastoNoPrimeiroMes: jaGastoNoMes,
+      receitaMedia: mediaReceita,
     });
     setLoading(false);
   }, []);
@@ -125,8 +152,10 @@ export default function ProjecaoTable() {
   const fmt = (v: number) => (Math.abs(v) < 0.005 ? '—' : nf.format(v));
   const BG = '#1F2123';
 
-  function Linha({ label, valores, cor, forte, sub }: {
+  function Linha({ label, valores, cor, forte, sub, estimado }: {
     label: string; valores: number[]; cor?: string; forte?: boolean; sub?: boolean;
+    /** Marca as células que vieram de estimativa, não de registro. */
+    estimado?: boolean[];
   }) {
     const pad = sub ? 'py-1.5' : 'py-2.5';
     return (
@@ -143,11 +172,14 @@ export default function ProjecaoTable() {
             className={`px-2 ${pad} text-right tabular-nums data-num ${sub ? 'text-[11px]' : 'text-xs'} ${
               forte ? 'font-bold' : 'font-medium'
             }`}
+            title={estimado?.[i] ? 'Estimado pela sua média — não há recorrente cadastrada neste mês' : undefined}
             style={{
               color: cor ?? (v >= 0 ? '#B5ED7A' : '#fb7185'),
-              opacity: Math.abs(v) < 0.005 ? 0.3 : 1,
+              // Estimado fica mais fraco que registrado: dá para ver de relance
+              // o que é compromisso e o que é expectativa.
+              opacity: Math.abs(v) < 0.005 ? 0.3 : estimado?.[i] ? 0.55 : 1,
             }}>
-            {fmt(v)}
+            {fmt(v)}{estimado?.[i] ? '*' : ''}
           </td>
         ))}
       </tr>
@@ -188,10 +220,15 @@ export default function ProjecaoTable() {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.04]">
-            <Linha label="Receita prevista" valores={projecao.map(m => m.receitaPrevista)} cor="#34d399" />
-            <Linha label="Contas a pagar" valores={projecao.map(m => m.contasFixas)} cor="#f87171" sub />
-            <Linha label="Parcelas de cartão" valores={projecao.map(m => m.parcelasCartao)} cor="#fb7185" sub />
-            <Linha label="Outros gastos (média)" valores={projecao.map(m => m.gastoVariavel)} cor="#fbbf24" sub />
+            <Linha label="Receita prevista" cor="#34d399"
+              valores={projecao.map(m => m.receitaPrevista)}
+              estimado={projecao.map(m => m.receitaEstimada)} />
+            {/* Contas cadastradas e parcelas de cartão vão juntas: são a mesma
+                natureza — despesa com registro, valor e data já conhecidos. */}
+            <Linha label="Já marcado" cor="#f87171"
+              valores={projecao.map(m => m.contasFixas + m.parcelasCartao)} />
+            <Linha label="Estimativa do resto" cor="#fbbf24"
+              valores={projecao.map(m => m.gastoVariavel)} />
             <Linha label="Sobra prevista" valores={projecao.map(m => m.sobra)} forte />
           </tbody>
         </table>
@@ -222,11 +259,15 @@ export default function ProjecaoTable() {
           </button>
         )}
         <span>
-          por mês — média dos últimos {MESES_MEDIA} meses fechados
+          por mês — sua média dos meses fechados
           {mediaSugerida > 0 && gastoVariavel !== mediaSugerida && (
             <button onClick={() => setGastoVariavel(mediaSugerida)} className="ml-1.5 underline hover:text-zinc-700 dark:hover:text-zinc-300">
               voltar para R$ {nf.format(mediaSugerida)}
             </button>
+          )}
+          {receitaMedia > 0 && projecao.some(m => m.receitaEstimada) && (
+            <>. Meses marcados com <strong>*</strong> não têm receita recorrente cadastrada
+            e usam sua média de R$ {nf.format(receitaMedia)}</>
           )}
         </span>
       </div>

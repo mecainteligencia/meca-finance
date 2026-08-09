@@ -37,6 +37,8 @@ export interface MesProjetado {
   ano: number;
   mes: number;            // 1-12
   receitaPrevista: number;
+  /** true quando a receita veio da média histórica, não de recorrente cadastrada. */
+  receitaEstimada: boolean;
   contasFixas: number;
   parcelasCartao: number;
   gastoVariavel: number;
@@ -59,6 +61,12 @@ export interface DadosProjecao {
    * que já gastou acima da média não vai fechar abaixo do que já gastou.
    */
   jaGastoNoPrimeiroMes?: number;
+  /**
+   * Receita média dos meses fechados, usada como piso. O cadastro de recorrentes
+   * costuma capturar só parte do que entra, e janelas vencidas zerariam meses que
+   * na prática seguem rendendo — o piso evita anunciar rombo que não existe.
+   */
+  receitaMedia?: number;
 }
 
 export const chaveMes = (ano: number, mes: number) => `${ano}-${String(mes).padStart(2, '0')}`;
@@ -82,9 +90,14 @@ export function montarProjecao(d: DadosProjecao): MesProjetado[] {
   for (let i = 0; i < d.meses; i++) {
     const { ano, mes } = somarMeses(d.ano, d.mes, i);
 
-    const receitaPrevista = d.recorrentes
+    const doCadastro = d.recorrentes
       .filter(r => recorrenteValeNoMes(r, ano, mes))
       .reduce((s, r) => s + r.valor, 0);
+    // Piso, não soma: as duas fontes descrevem o MESMO dinheiro, e somá-las
+    // contaria a receita duas vezes.
+    const media = d.receitaMedia ?? 0;
+    const receitaPrevista = Math.max(doCadastro, media);
+    const receitaEstimada = media > doCadastro;
 
     const contasFixas = d.contas
       .filter(c =>
@@ -107,6 +120,7 @@ export function montarProjecao(d: DadosProjecao): MesProjetado[] {
       ano,
       mes,
       receitaPrevista,
+      receitaEstimada,
       contasFixas,
       parcelasCartao,
       gastoVariavel,
@@ -118,13 +132,15 @@ export function montarProjecao(d: DadosProjecao): MesProjetado[] {
 }
 
 /**
- * Gasto variável médio dos últimos `meses` meses fechados, para servir de
- * estimativa padrão. Ignora o mês corrente, que está incompleto e puxaria a
- * média para baixo, e meses sem nenhum gasto, que costumam ser anteriores ao
- * início do uso do app e não representam o padrão de consumo.
+ * Média simples dos meses recebidos.
+ *
+ * Quem chama já deve ter filtrado para os meses em que o app tinha movimento:
+ * mês anterior ao início do uso é ausência de dado e derrubaria a média, mas
+ * um mês em uso sem nenhum gasto naquela linha é zero de verdade e precisa
+ * entrar na conta. Essa distinção não dá para fazer aqui — daqui os dois
+ * chegariam como o número 0.
  */
-export function mediaGastoVariavel(totaisPorMes: number[]): number {
-  const comGasto = totaisPorMes.filter(v => v > 0);
-  if (!comGasto.length) return 0;
-  return comGasto.reduce((s, v) => s + v, 0) / comGasto.length;
+export function mediaMensal(valores: number[]): number {
+  if (!valores.length) return 0;
+  return valores.reduce((s, v) => s + v, 0) / valores.length;
 }
