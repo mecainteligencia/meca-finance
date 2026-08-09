@@ -14,9 +14,15 @@ import { PRIORIDADES } from '@/types';
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 type Matriz = Record<string, number[]>;
 
-/** Fluxo de caixa consolidado do ano — uma posição por mês (jan..dez). */
+/**
+ * Fluxo de caixa consolidado do ano — uma posição por mês (jan..dez).
+ *
+ * `recebidas` e `previstas` ficam separadas de propósito: somar as duas num número
+ * só faria a tabela responder "tenho dinheiro?" com dinheiro que ainda não entrou.
+ */
 interface Fluxo {
-  receitas: number[];   // recebidas + recorrentes ainda não confirmadas
+  recebidas: number[];  // entradas que realmente caíram
+  previstas: number[];  // recorrentes ainda não recebidas (mês corrente em diante)
   cartao: number[];     // gastos em cartão de crédito
   vista: number[];      // gastos em débito/pix/transferência
   previstoReceitas: number;
@@ -44,7 +50,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [metodos, setMetodos] = useState<MetodoPagamento[]>([]);
   const [matriz, setMatriz] = useState<Matriz>({});
-  const [fluxo, setFluxo] = useState<Fluxo>({ receitas: zeros(), cartao: zeros(), vista: zeros(), previstoReceitas: 0 });
+  const [fluxo, setFluxo] = useState<Fluxo>({ recebidas: zeros(), previstas: zeros(), cartao: zeros(), vista: zeros(), previstoReceitas: 0 });
   const [previstoMap, setPrevistoMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   // Menu de ações da categoria; ancorado no botão clicado (a tabela rola, então vai por Portal).
@@ -107,7 +113,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
 
     const m: Matriz = {};
     for (const c of lista) m[c.id] = Array(12).fill(0);
-    const f: Fluxo = { receitas: zeros(), cartao: zeros(), vista: zeros(), previstoReceitas: 0 };
+    const f: Fluxo = { recebidas: zeros(), previstas: zeros(), cartao: zeros(), vista: zeros(), previstoReceitas: 0 };
     // recorrentes já confirmadas no mês — não somam duas vezes com a previsão
     const confirmadas: Set<string>[] = Array.from({ length: 12 }, () => new Set<string>());
 
@@ -116,7 +122,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
       if (!t.data_fatura || ehPagamentoFatura(t.descricao ?? '')) continue;
       const mi = parseInt(t.data_fatura.split('-')[1]) - 1;
       if (t.valor > 0) {
-        f.receitas[mi] += t.valor;
+        f.recebidas[mi] += t.valor;
         if (t.receita_recorrente_id) confirmadas[mi].add(t.receita_recorrente_id);
         continue;
       }
@@ -129,12 +135,17 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
       }
     }
 
-    // receitas recorrentes ainda não recebidas entram como previsão (dá sentido aos meses futuros)
+    // Receitas recorrentes ainda não recebidas entram como previsão — mas só do mês
+    // corrente em diante. Em mês passado, o que não entrou não entrou: projetar ali
+    // inventaria receita que nunca caiu, e o histórico ainda mudaria sozinho a cada
+    // edição de uma recorrente, já que a projeção é recalculada a cada carregamento.
+    const anoAtual = new Date().getFullYear();
+    const primeiroMesProjetavel = ano < anoAtual ? 12 : ano > anoAtual ? 0 : mesAtualIdx;
     for (const r of (recs ?? []) as ReceitaRecorrente[]) {
-      for (let mi = 0; mi < 12; mi++) {
-        if (valeNoMes(r, ano, mi) && !confirmadas[mi].has(r.id)) f.receitas[mi] += r.valor;
+      for (let mi = primeiroMesProjetavel; mi < 12; mi++) {
+        if (valeNoMes(r, ano, mi) && !confirmadas[mi].has(r.id)) f.previstas[mi] += r.valor;
       }
-      if (valeNoMes(r, ano, mesAtualIdx)) f.previstoReceitas += r.valor;
+      if (ano === anoAtual && valeNoMes(r, ano, mesAtualIdx)) f.previstoReceitas += r.valor;
     }
 
     setMatriz(m);
@@ -169,9 +180,22 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
 
   // Fluxo de caixa: gastos vêm das transações (inclui gasto sem categoria), não da matriz
   const totGastos = MESES.map((_, mi) => fluxo.cartao[mi] + fluxo.vista[mi]);
-  const sobra = MESES.map((_, mi) => fluxo.receitas[mi] - totGastos[mi]);
+
+  // Sobra e Acúmulo são realizado puro: só valem até o mês corrente, e só em mês que
+  // teve movimento. Mês futuro tem gasto já comprometido (parcela lançada) mas nenhuma
+  // receita ainda — calcular ali produziria um prejuízo que não existe, e o Acúmulo,
+  // que soma desde janeiro, viraria projeção disfarçada de dinheiro guardado.
+  const anoCorrente = new Date().getFullYear();
+  const ultimoMesRealizado = ano < anoCorrente ? 11 : ano > anoCorrente ? -1 : mesAtualIdx;
+  const sobra = MESES.map((_, mi) => {
+    if (mi > ultimoMesRealizado) return null;
+    if (fluxo.recebidas[mi] === 0 && totGastos[mi] === 0) return null;
+    return fluxo.recebidas[mi] - totGastos[mi];
+  });
   let acc = 0;
-  const acumulo = sobra.map(v => (acc += v));
+  const acumulo = sobra.map(v => (v === null ? null : (acc += v)));
+  // O total da linha é a última posição conhecida, não a de dezembro (que pode ser nula).
+  const acumuloFinal = [...acumulo].reverse().find(v => v !== null) ?? 0;
 
   const getPrevisto = (c: Categoria) => previstoMap[c.id] ?? c.valor_previsto ?? 0;
   const totalPrevisto = (cats: Categoria[]) =>
@@ -186,13 +210,16 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
 
   const BG_RESUMO = '#1F2123';
 
-  /** Linha do bloco de fluxo de caixa, no topo da tabela. */
+  /**
+   * Linha do bloco de fluxo de caixa, no topo da tabela.
+   * `null` numa posição = mês sem valor apurável (não é zero) e sai como "—".
+   */
   function ResumoRow({ label, valores, previsto, cor, forte, total, sub }: {
-    label: string; valores: number[]; previsto?: number; cor?: string;
+    label: string; valores: (number | null)[]; previsto?: number; cor?: string;
     forte?: boolean; total?: number; sub?: boolean;
   }) {
     const corDe = (v: number) => cor ?? (v >= 0 ? '#B5ED7A' : '#fb7185');
-    const tot = total ?? valores.reduce((s, v) => s + v, 0);
+    const tot = total ?? valores.reduce((s: number, v) => s + (v ?? 0), 0);
     const pad = sub ? 'py-1.5' : 'py-2.5';
     return (
       <tr className="border-b border-white/[0.04]" style={{ background: BG_RESUMO }}>
@@ -211,8 +238,11 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
             className={`px-2 ${pad} text-right tabular-nums data-num ${sub ? 'text-[11px]' : 'text-xs'} ${
               forte ? 'font-bold' : 'font-medium'
             } ${mi === mesAtualIdx ? 'bg-[#B5ED7A]/8' : ''}`}
-            style={{ color: corDe(valores[mi]), opacity: Math.abs(valores[mi]) < 0.005 ? 0.3 : 1 }}>
-            {fmtN(valores[mi])}
+            style={{
+              color: corDe(valores[mi] ?? 0),
+              opacity: valores[mi] === null || Math.abs(valores[mi]!) < 0.005 ? 0.3 : 1,
+            }}>
+            {valores[mi] === null ? '—' : fmtN(valores[mi]!)}
           </td>
         ))}
         {passadosVisiveis && (
@@ -459,7 +489,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
               Fluxo de Caixa
             </h2>
             <span className="text-xs text-zinc-400 dark:text-[#555]">{ano}</span>
-            {!fluxoAberto && (
+            {!fluxoAberto && sobraMes !== null && (
               <span className="text-xs font-semibold tabular-nums data-num truncate"
                 style={{ color: sobraMes >= 0 ? '#B5ED7A' : '#fb7185' }}>
                 · sobra {MESES[mesAtualIdx]} {fmtN(sobraMes)}
@@ -481,19 +511,22 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
                 <Colunas />
                 <Cabecalho primeira="Consolidado" />
                 <tbody className="divide-y divide-white/[0.04]">
-                  <ResumoRow label="Receitas" valores={fluxo.receitas} previsto={fluxo.previstoReceitas} cor="#34d399" />
+                  <ResumoRow label="Receitas recebidas" valores={fluxo.recebidas} cor="#34d399" />
+                  <ResumoRow label="Receitas previstas" valores={fluxo.previstas} previsto={fluxo.previstoReceitas} cor="#fbbf24" sub />
                   <ResumoRow label="Gastos" valores={totGastos} previsto={totalPrevistoGeral} cor="#f87171" />
-                  {/* sem receita recorrente cadastrada não há sobra prevista que faça sentido */}
+                  {/* Sobra e Acúmulo só existem onde há realizado — ver o cálculo acima. */}
                   <ResumoRow label="Sobra" valores={sobra} forte
                     previsto={fluxo.previstoReceitas > 0 ? fluxo.previstoReceitas - totalPrevistoGeral : undefined} />
-                  <ResumoRow label="Acúmulo no ano" valores={acumulo} total={acumulo[11]} forte />
+                  <ResumoRow label="Acúmulo no ano" valores={acumulo} total={acumuloFinal} forte />
                   <ResumoRow label="Cartão de crédito" valores={fluxo.cartao} cor="#fb7185" sub />
                   <ResumoRow label="Débito/Pix/Transferências" valores={fluxo.vista} cor="#94a3b8" sub />
                 </tbody>
               </table>
             </div>
             <p className="text-xs text-[#555] px-1 pt-2">
-              Sobra = receitas − gastos do mês; Acúmulo = sobra somada desde janeiro.
+              Sobra = recebidas − gastos do mês; Acúmulo = sobra somada desde janeiro.
+              Ambas contam só o que já entrou, então aparecem como “—” nos meses futuros.
+              Receitas previstas são as recorrentes que ainda não caíram.
               Pagamento de fatura não conta como gasto (as compras já estão na fatura).
             </p>
           </div>
