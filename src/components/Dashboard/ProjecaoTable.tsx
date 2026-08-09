@@ -5,9 +5,9 @@ import { Loader2, TrendingUp, Pencil, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
   montarProjecao, mediaGastoVariavel, somarMeses, chaveMes,
-  type DadosProjecao, type ContaProjecao, type RecorrenteProjecao, type PagamentoProjecao,
+  type DadosProjecao, type ContaProjecao, type RecorrenteProjecao,
 } from '@/lib/projecao';
-import type { MetodoPagamento, Categoria } from '@/types';
+import type { MetodoPagamento } from '@/types';
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -39,16 +39,14 @@ export default function ProjecaoTable() {
     const de = `${ini.ano}-${String(ini.mes).padStart(2, '0')}-01`;
     const ateExclusivo = `${fim.ano}-${String(fim.mes).padStart(2, '0')}-01`;
 
-    const [{ data: recs }, { data: contas }, { data: pagos }, { data: mets }, { data: cats }, { data: trans }] =
+    const [{ data: recs }, { data: contas }, { data: mets }, { data: trans }] =
       await Promise.all([
         supabase.from('receitas_recorrentes').select('valor, inicio, meses').eq('ativo', true),
         supabase.from('contas_agendadas')
-          .select('id, valor_previsto, tipo, ano_inicio, mes_inicio, total_parcelas')
+          .select('id, valor_previsto, tipo, ano_inicio, mes_inicio, total_parcelas, categoria_id')
           .eq('ativo', true)
           .not('valor_previsto', 'is', null),
-        supabase.from('pagamentos_mensais').select('conta_id, ano, mes').eq('pago', true),
         supabase.from('metodos_pagamento').select('id, tipo'),
-        supabase.from('categorias').select('id, tipo_custo'),
         supabase.from('transacoes')
           .select('valor, data_fatura, metodo_pagamento_id, categoria_id')
           .lt('valor', 0)
@@ -59,34 +57,38 @@ export default function ProjecaoTable() {
     const cartaoIds = new Set(
       ((mets ?? []) as MetodoPagamento[]).filter(m => m.tipo === 'cartao_credito').map(m => m.id),
     );
-    // Só categoria variável alimenta a média. Sem esse filtro, aluguel pago no
-    // débito entraria na média E de novo em "Contas fixas" — a mesma despesa
-    // contada duas vezes, empurrando a Sobra prevista para baixo sem motivo.
-    const variaveisIds = new Set(
-      ((cats ?? []) as Categoria[]).filter(c => c.tipo_custo === 'variavel').map(c => c.id),
+    // Categorias que já têm conta cadastrada saem da média: elas são projetadas
+    // na linha "Contas a pagar". Sem isso, aluguel e IPTU entrariam nas duas
+    // linhas — a mesma despesa contada duas vezes.
+    const categoriasComConta = new Set(
+      ((contas ?? []) as { categoria_id: string | null }[])
+        .map(c => c.categoria_id).filter(Boolean) as string[],
     );
 
     const parcelasPorMes = new Map<string, number>();
-    const variavelPorMes = new Map<string, number>();
+    const outrosPorMes = new Map<string, number>();
+    let jaGastoNoMes = 0;
     for (const t of (trans ?? []) as
       { valor: number; data_fatura: string; metodo_pagamento_id: string; categoria_id: string | null }[]) {
       if (!t.data_fatura) continue;
       const [a, m] = t.data_fatura.split('-').map(Number);
       const k = chaveMes(a, m);
       const abs = Math.abs(t.valor);
-      const futuro = a * 12 + m > ano * 12 + mes;
-      // Cartão futuro é compromisso já assumido; entra na própria linha.
+      const absoluto = a * 12 + m;
+      const atual = ano * 12 + mes;
+
+      // Cartão do mês corrente em diante é compromisso já assumido: linha própria.
       if (cartaoIds.has(t.metodo_pagamento_id)) {
-        if (futuro) parcelasPorMes.set(k, (parcelasPorMes.get(k) ?? 0) + abs);
+        if (absoluto >= atual) parcelasPorMes.set(k, (parcelasPorMes.get(k) ?? 0) + abs);
         continue;
       }
-      // Base da média: meses fechados (o corrente está pela metade e puxaria para baixo).
-      if (!futuro && k !== chaveMes(ano, mes) && t.categoria_id && variaveisIds.has(t.categoria_id)) {
-        variavelPorMes.set(k, (variavelPorMes.get(k) ?? 0) + abs);
-      }
+      // Fora do cartão e fora do que já tem conta cadastrada = "outros gastos".
+      if (t.categoria_id && categoriasComConta.has(t.categoria_id)) continue;
+      if (absoluto < atual) outrosPorMes.set(k, (outrosPorMes.get(k) ?? 0) + abs);
+      else if (absoluto === atual) jaGastoNoMes += abs;
     }
 
-    const media = mediaGastoVariavel([...variavelPorMes.values()]);
+    const media = mediaGastoVariavel([...outrosPorMes.values()]);
     setMediaSugerida(media);
     // Só sobrescreve a estimativa enquanto o usuário não tiver ajustado à mão.
     setGastoVariavel(atual => (atual === 0 ? media : atual));
@@ -95,8 +97,8 @@ export default function ProjecaoTable() {
       ano, mes, meses: MESES_PROJETADOS,
       recorrentes: (recs ?? []) as RecorrenteProjecao[],
       contas: (contas ?? []) as ContaProjecao[],
-      pagamentos: (pagos ?? []) as PagamentoProjecao[],
       parcelasPorMes,
+      jaGastoNoPrimeiroMes: jaGastoNoMes,
     });
     setLoading(false);
   }, []);
@@ -163,7 +165,7 @@ export default function ProjecaoTable() {
             Projeção dos próximos meses
           </h2>
           <p className="text-xs text-zinc-500 dark:text-[#888] mt-0.5">
-            Estimativa, não histórico. O mês atual fica de fora — ele está na Visão Anual.
+            Quanto cada mês deve custar e render por inteiro, o corrente incluído. É estimativa, não histórico.
           </p>
         </div>
       </div>
@@ -187,16 +189,16 @@ export default function ProjecaoTable() {
           </thead>
           <tbody className="divide-y divide-white/[0.04]">
             <Linha label="Receita prevista" valores={projecao.map(m => m.receitaPrevista)} cor="#34d399" />
-            <Linha label="Contas fixas" valores={projecao.map(m => m.contasFixas)} cor="#f87171" sub />
+            <Linha label="Contas a pagar" valores={projecao.map(m => m.contasFixas)} cor="#f87171" sub />
             <Linha label="Parcelas de cartão" valores={projecao.map(m => m.parcelasCartao)} cor="#fb7185" sub />
-            <Linha label="Gasto variável estimado" valores={projecao.map(m => m.gastoVariavel)} cor="#fbbf24" sub />
+            <Linha label="Outros gastos (média)" valores={projecao.map(m => m.gastoVariavel)} cor="#fbbf24" sub />
             <Linha label="Sobra prevista" valores={projecao.map(m => m.sobra)} forte />
           </tbody>
         </table>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mt-3 text-xs text-zinc-500 dark:text-[#888]">
-        <span>Gasto variável estimado em</span>
+        <span>Outros gastos estimados em</span>
         {editando ? (
           <>
             <input

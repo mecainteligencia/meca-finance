@@ -6,10 +6,14 @@ import { parcelaAtiva } from './dateUtils';
  * Separada da tela de propósito: é aqui que moram as regras de vigência e de
  * não-duplicação, que são o que pode dar errado sem aparecer na interface.
  *
- * Projeta a partir do mês SEGUINTE ao corrente. O mês em curso fica de fora
- * porque já está meio realizado — misturar "o que ainda vem" com "o que já
- * aconteceu" exigiria ratear estimativa por dia, e a Visão Anual já mostra o
- * mês corrente com receita recebida, prevista e gastos lançados.
+ * Cada mês responde "quanto este mês custa e rende por inteiro", incluindo o
+ * corrente. Por isso conta agendada entra tendo sido paga ou não: já paga
+ * continua sendo custo do mês. Quem quer o realizado puro olha a Visão Anual.
+ *
+ * As duas linhas de despesa não se sobrepõem por construção:
+ *   - contasFixas  = o que está cadastrado em contas_agendadas
+ *   - gastoVariavel = a média de tudo o mais (o chamador exclui da média os
+ *     gastos de categorias que já têm conta cadastrada)
  */
 
 /** Só o que a projeção precisa saber de uma receita recorrente. */
@@ -29,13 +33,6 @@ export interface ContaProjecao {
   total_parcelas: number | null;
 }
 
-/** Mês já quitado de uma conta — evita projetar o que já foi pago. */
-export interface PagamentoProjecao {
-  conta_id: string;
-  ano: number;
-  mes: number;
-}
-
 export interface MesProjetado {
   ano: number;
   mes: number;            // 1-12
@@ -47,17 +44,21 @@ export interface MesProjetado {
 }
 
 export interface DadosProjecao {
-  /** Mês de referência: a projeção começa no mês seguinte a este. */
+  /** Primeiro mês projetado — normalmente o corrente. */
   ano: number;
   mes: number;            // 1-12
-  meses: number;          // quantos meses projetar
+  meses: number;          // quantos meses projetar, contando este
   recorrentes: RecorrenteProjecao[];
   contas: ContaProjecao[];
-  pagamentos: PagamentoProjecao[];
   /** Parcelas de cartão já lançadas, somadas por "ano-mes" da fatura. */
   parcelasPorMes: Map<string, number>;
-  /** Quanto se espera gastar por mês fora do cartão e das contas fixas. */
+  /** Quanto se espera gastar por mês fora do cartão e das contas cadastradas. */
   gastoVariavel: number;
+  /**
+   * Quanto desses "outros gastos" já saiu no primeiro mês. Serve de piso: um mês
+   * que já gastou acima da média não vai fechar abaixo do que já gastou.
+   */
+  jaGastoNoPrimeiroMes?: number;
 }
 
 export const chaveMes = (ano: number, mes: number) => `${ano}-${String(mes).padStart(2, '0')}`;
@@ -76,12 +77,9 @@ export function somarMeses(ano: number, mes: number, n: number): { ano: number; 
 }
 
 export function montarProjecao(d: DadosProjecao): MesProjetado[] {
-  // Um par (conta, mês) já quitado não volta como despesa a vencer.
-  const quitados = new Set(d.pagamentos.map(p => `${p.conta_id}|${chaveMes(p.ano, p.mes)}`));
-
   const resultado: MesProjetado[] = [];
 
-  for (let i = 1; i <= d.meses; i++) {
+  for (let i = 0; i < d.meses; i++) {
     const { ano, mes } = somarMeses(d.ano, d.mes, i);
 
     const receitaPrevista = d.recorrentes
@@ -94,13 +92,16 @@ export function montarProjecao(d: DadosProjecao): MesProjetado[] {
         // lançamento a lançamento. Somar os dois contaria a mesma compra duas vezes.
         c.tipo !== 'fatura_cartao'
         && c.valor_previsto != null
-        && parcelaAtiva(c, ano, mes)
-        && !quitados.has(`${c.id}|${chaveMes(ano, mes)}`),
+        && parcelaAtiva(c, ano, mes),
       )
       .reduce((s, c) => s + (c.valor_previsto ?? 0), 0);
 
     const parcelasCartao = d.parcelasPorMes.get(chaveMes(ano, mes)) ?? 0;
-    const gastoVariavel = d.gastoVariavel;
+    // No mês corrente a média é só uma expectativa: se já se gastou mais que ela,
+    // o mês não fecha abaixo do que já saiu.
+    const gastoVariavel = i === 0
+      ? Math.max(d.gastoVariavel, d.jaGastoNoPrimeiroMes ?? 0)
+      : d.gastoVariavel;
 
     resultado.push({
       ano,
