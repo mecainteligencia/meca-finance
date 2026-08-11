@@ -47,6 +47,40 @@ O `schema.sql` cria só a estrutura, sem nenhum dado de exemplo. Entre em **Conf
 - **Personalização** — nome do sistema e logo, opcional
 - **Contas internas** — opcional, evita que transferência entre suas próprias contas conte como receita
 
+## Atualizar para uma versão mais nova
+
+Sua cópia é independente: ela **não** recebe as novidades sozinha. Quando quiser atualizar, você faz — e nada dos seus dados se perde no caminho.
+
+> **Seus dados estão no Supabase, não no código.** Transações, categorias, contas — tudo vive no seu banco. O código é descartável: dá para trocar por inteiro que seu histórico continua lá.
+
+### 1. Traga o código novo
+
+**Se você não mexe em código** (o caminho mais simples): crie uma cópia nova a partir do template, com **Use this template**. Depois, na Vercel, aponte seu projeto para essa cópia em **Settings → Git**, ou crie um projeto novo com as mesmas 3 variáveis.
+
+**Se você já editou o código** e quer manter suas mudanças, no terminal:
+
+```bash
+git remote add template https://github.com/mecainteligencia/meca-finance.git
+git fetch template
+git merge template/main --allow-unrelated-histories
+```
+
+Pode haver conflito nos arquivos que você alterou — resolva e faça o commit.
+
+### 2. Rode o `schema.sql` de novo
+
+No **SQL Editor** do seu Supabase, cole o [`schema.sql`](./schema.sql) atualizado e execute. Ele é feito para ser rodado quantas vezes for preciso: cria o que falta, ajusta o que mudou, e **não apaga nem sobrescreve nada** que já existe.
+
+Esse passo é o que traz tabelas e colunas novas. Pular ele faz o app novo tentar usar campos que seu banco ainda não tem.
+
+### 3. Publique
+
+Se a Vercel não publicou sozinha depois do passo 1, force em **Deployments → ··· → Redeploy**.
+
+### Como saber quando sai novidade
+
+No topo desta página, clique em **Watch → Custom → Releases**. O GitHub te avisa por email a cada versão publicada, sem encher a caixa com cada commit.
+
 ## Configurações avançadas (opcionais)
 
 Nada aqui é necessário para usar o app no dia a dia.
