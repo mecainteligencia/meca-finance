@@ -69,6 +69,71 @@ const MESES_NOME = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 
 // Ano de início: o passado serve para cadastrar parcelamento já em andamento.
 const ANOS = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 1 + i);
 
+/** O que uma categoria oferece pronto para o formulário de conta agendada.
+ *  Só `valor_previsto`: `limite_orcamento` é META (teto que dispara alerta),
+ *  não expectativa de gasto — usar um no lugar do outro põe número errado no
+ *  previsto do mês e contamina os totais da tela. */
+function dadosDaCategoria(cat: Categoria | undefined, metodos: MetodoPagamento[]) {
+  const metodoId = cat?.metodo_pagamento_id ?? '';
+  const diaCartao = metodos.find(m => m.id === metodoId)?.dia_vencimento;
+  return {
+    nome: cat?.nome ?? '',
+    previsto: cat?.valor_previsto ? String(cat.valor_previsto) : '',
+    metodoId,
+    dia: diaCartao ? String(diaCartao) : '',
+  };
+}
+
+/**
+ * A categoria já guarda classificação, previsto, forma de pagamento (e, se for
+ * cartão, o dia de vencimento). Redigitar isso em cada conta agendada é cópia
+ * manual do mesmo dado — então escolher a categoria traz tudo junto.
+ *
+ * Um campo só é considerado "do usuário" quando não bate com o que a categoria
+ * ANTERIOR tinha entregue. Sem essa comparação, trocar de categoria carregaria
+ * os números da anterior: escolher Energia (R$ 200) e mudar para Internet
+ * deixaria os R$ 200 da Energia colados no formulário.
+ */
+function aplicarCategoria(
+  f: FormConta,
+  categoriaId: string,
+  categorias: Categoria[],
+  metodos: MetodoPagamento[],
+): FormConta {
+  const cat = categorias.find(c => c.id === categoriaId);
+  if (!cat) return { ...f, categoria_id: '' };
+
+  const novo = dadosDaCategoria(cat, metodos);
+  const velho = dadosDaCategoria(categorias.find(c => c.id === f.categoria_id), metodos);
+  const substituir = (atual: string, anterior: string) => !atual || atual === anterior;
+
+  return {
+    ...f,
+    categoria_id: cat.id,
+    nome: substituir(f.nome, velho.nome) ? novo.nome : f.nome,
+    // Fatura de cartão é gerenciada pelo cartão: a classificação dela não se mexe.
+    tipo: f.tipo === 'fatura_cartao' ? f.tipo : cat.tipo_custo,
+    valor_previsto: substituir(f.valor_previsto, velho.previsto) ? novo.previsto : f.valor_previsto,
+    metodo_pagamento_id: substituir(f.metodo_pagamento_id, velho.metodoId) ? novo.metodoId : f.metodo_pagamento_id,
+    dia_vencimento: substituir(f.dia_vencimento, velho.dia) ? novo.dia : f.dia_vencimento,
+  };
+}
+
+/** Campos que hoje batem com o cadastro da categoria. Serve para explicar de onde
+ *  o valor veio — vale tanto no autofill quanto ao reabrir uma conta já salva,
+ *  por isso a frase não afirma que acabou de preencher. */
+function resumoHerdado(f: FormConta, categorias: Categoria[], metodos: MetodoPagamento[]): string[] {
+  const cat = categorias.find(c => c.id === f.categoria_id);
+  if (!cat) return [];
+  const { previsto, metodoId } = dadosDaCategoria(cat, metodos);
+  const itens: string[] = [];
+  if (f.tipo !== 'fatura_cartao' && f.tipo === cat.tipo_custo) itens.push(cat.tipo_custo === 'fixo' ? 'fixo' : 'variável');
+  if (previsto && f.valor_previsto === previsto) itens.push(formatarMoeda(Number(previsto)));
+  const metodo = metodos.find(m => m.id === f.metodo_pagamento_id);
+  if (metodo && metodo.id === metodoId) itens.push(metodo.nome);
+  return itens;
+}
+
 // ── FormCard ─────────────────────────────────────────────────────────────────
 interface FormCardProps {
   form: FormConta;
@@ -82,6 +147,7 @@ interface FormCardProps {
 
 function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, salvando }: FormCardProps) {
   const mostrarEmojis = useMostrarEmojis();
+  const herdado = resumoHerdado(form, categorias, metodos);
 
   return (
     <div className="rounded-xl p-5 border border-[#B5ED7A]/20 dark:bg-[#B5ED7A]/5 space-y-4">
@@ -89,13 +155,15 @@ function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, sa
         <div className="flex-1">
           <label className="label">Conta / Categoria</label>
           <select className="input" value={form.categoria_id}
-            onChange={e => {
-              const cat = categorias.find(c => c.id === e.target.value);
-              setForm(f => ({ ...f, categoria_id: e.target.value, nome: cat?.nome ?? f.nome }));
-            }}>
+            onChange={e => setForm(f => aplicarCategoria(f, e.target.value, categorias, metodos))}>
             <option value="">Selecionar conta...</option>
             {categorias.map(c => <option key={c.id} value={c.id}>{rotuloCategoria(c, mostrarEmojis)}</option>)}
           </select>
+          {herdado.length > 0 && (
+            <p className="text-[11px] text-[#5a7d2a] dark:text-[#B5ED7A] mt-1">
+              Vem do cadastro da categoria: {herdado.join(' · ')}. Dá para ajustar abaixo.
+            </p>
+          )}
         </div>
         <div className="w-36">
           <label className="label">Dia de vencimento</label>

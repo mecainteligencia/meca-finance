@@ -53,6 +53,13 @@ export interface Transacao {
   origens_receita?: OrigemReceita | null;
 }
 
+/**
+ * Recorrente "sem prazo" é gravada com um horizonte de 100 anos em vez de uma
+ * coluna nova: todo filtro do app já é `inicio <= mês < inicio + meses` e
+ * continua valendo sem alteração. Só o modal precisa saber do sentinela.
+ */
+export const MESES_SEM_PRAZO = 1200;
+
 /** Receita recorrente: gera previsões virtuais nos meses futuros até `meses` a partir de `inicio`. */
 export interface ReceitaRecorrente {
   id: string;
@@ -168,6 +175,17 @@ export interface ComprasProduto {
   nome: string;
   precisa_comprar: boolean;
   ativo: boolean;
+  created_at?: string;
+  /** IDs das listas personalizadas onde o produto aparece. Um produto pode estar
+   *  em várias (arroz é "Mercado" e "Cesta básica"). Preenchido por listarProdutos. */
+  listas?: string[];
+}
+
+/** Lista personalizada de produtos — um recorte do catálogo, ex.: "Feira", "Farmácia". */
+export interface ComprasLista {
+  id: string;
+  nome: string;
+  cor_hex: string;
   created_at?: string;
 }
 

@@ -8,6 +8,7 @@ import { formatarMoeda } from '@/lib/dateUtils';
 import { useMostrarEmojis } from '@/lib/emojis';
 import { PRIORIDADES, type Categoria, type TipoCusto, type Prioridade, type MetodoPagamento } from '@/types';
 import { confirmar } from '@/components/ui/confirmar';
+import SeletorCor from '@/components/ui/SeletorCor';
 
 interface SugestaoPrioridade {
   prioridade: Prioridade;
@@ -36,7 +37,6 @@ interface FormState {
 const vazio: FormState = { nome: '', tipo_custo: 'variavel', prioridade: 'importante', icone: '', cor_hex: '#6366f1', limite_orcamento: '', valor_previsto: '', metodo_pagamento_id: '' };
 
 const EMOJIS = ['🍽️','🛒','🚗','⛽','🏠','🏥','🎯','📚','👕','📱','🐾','🍕','💵','💰','📦','✈️','🎁','💊','☕','🎬','💡','📶','🏋️','💅'];
-const CORES = ['#f59e0b','#3b82f6','#f97316','#8b5cf6','#ef4444','#10b981','#6366f1','#ec4899','#14b8a6','#a78bfa','#34d399','#fb923c','#22c55e','#4ade80','#94a3b8'];
 
 interface Props { initialEditId?: string | null; }
 
@@ -249,16 +249,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
         {/* Cor */}
         <div>
           <label className="label">Cor</label>
-          <div className="flex flex-wrap gap-1.5">
-            {CORES.map(c => (
-              <button key={c} type="button" onClick={() => setForm(f => ({ ...f, cor_hex: c }))}
-                className={`w-7 h-7 rounded-lg transition-transform ${form.cor_hex === c ? 'ring-2 ring-white scale-110' : ''}`}
-                style={{ backgroundColor: c }} />
-            ))}
-            <input type="color" value={form.cor_hex}
-              onChange={e => setForm(f => ({ ...f, cor_hex: e.target.value }))}
-              className="w-7 h-7 rounded-lg bg-transparent cursor-pointer border border-zinc-300" />
-          </div>
+          <SeletorCor valor={form.cor_hex} onChange={cor => setForm(f => ({ ...f, cor_hex: cor }))} />
         </div>
 
         {/* Método de pagamento */}
