@@ -15,13 +15,19 @@ import {
   inativarProduto,
   ultimoValorPorProduto,
   totalMensal,
+  listarListas,
+  criarLista,
+  excluirLista,
+  definirListasDoProduto,
+  incluirProdutoNaLista,
 } from '@/lib/compras';
 import { mesAtual, formatarMoeda } from '@/lib/dateUtils';
-import type { ComprasProduto, UltimoValor, FiltroMes } from '@/types';
+import type { ComprasProduto, ComprasLista, UltimoValor, FiltroMes } from '@/types';
 import { confirmar } from '@/components/ui/confirmar';
 
 export default function ComprasPage() {
   const [produtos, setProdutos] = useState<ComprasProduto[]>([]);
+  const [listas, setListas] = useState<ComprasLista[]>([]);
   const [ultimoValores, setUltimoValores] = useState<Record<string, UltimoValor>>({});
   const [filtro, setFiltro] = useState<FiltroMes>(mesAtual);
   const [total, setTotal] = useState(0);
@@ -30,9 +36,10 @@ export default function ComprasPage() {
   const [historico, setHistorico] = useState<ComprasProduto | null>(null);
 
   const carregarLista = useCallback(async () => {
-    const [prods, valores] = await Promise.all([listarProdutos(), ultimoValorPorProduto()]);
+    const [prods, valores, ls] = await Promise.all([listarProdutos(), ultimoValorPorProduto(), listarListas()]);
     setProdutos(prods);
     setUltimoValores(valores);
+    setListas(ls);
   }, []);
 
   const carregarTotal = useCallback(async () => {
@@ -49,9 +56,13 @@ export default function ComprasPage() {
 
   useEffect(() => { carregarTotal(); }, [carregarTotal]);
 
-  async function handleAdicionar(nome: string) {
-    await adicionarProduto(nome);
+  async function handleAdicionar(nome: string, listaIds: string[]): Promise<ComprasProduto> {
+    // Nome repetido devolve o produto existente: incluir (não substituir) para
+    // não derrubar as outras listas em que ele já aparece.
+    const produto = await adicionarProduto(nome);
+    await Promise.all(listaIds.map(id => incluirProdutoNaLista(produto.id, id)));
     await carregarLista();
+    return produto;
   }
 
   function handleToggle(id: string, precisa: boolean) {
@@ -60,8 +71,26 @@ export default function ComprasPage() {
     toggleComprar(id, precisa);
   }
 
-  async function handleRenomear(id: string, nome: string) {
-    await renomearProduto(id, nome);
+  async function handleSalvarProduto(id: string, nome: string, listaIds: string[]) {
+    // Em série, não em paralelo: se o nome for recusado (índice único), nada de
+    // salvar as listas e deixar metade da edição aplicada.
+    try {
+      await renomearProduto(id, nome);
+      await definirListasDoProduto(id, listaIds);
+    } finally {
+      await carregarLista();
+    }
+  }
+
+  async function handleCriarLista(nome: string) {
+    await criarLista(nome);
+    await carregarLista();
+  }
+
+  async function handleExcluirLista(id: string) {
+    const lista = listas.find((l) => l.id === id);
+    if (!await confirmar(`Excluir a lista "${lista?.nome}"? Os produtos continuam na lista base.`)) return;
+    await excluirLista(id);
     await carregarLista();
   }
 
@@ -114,12 +143,15 @@ export default function ComprasPage() {
         ) : (
           <ListaProdutos
             produtos={produtos}
+            listas={listas}
             ultimoValores={ultimoValores}
             onAdicionar={handleAdicionar}
             onToggle={handleToggle}
-            onRenomear={handleRenomear}
+            onSalvarProduto={handleSalvarProduto}
             onRemover={handleRemover}
             onVerHistorico={setHistorico}
+            onCriarLista={handleCriarLista}
+            onExcluirLista={handleExcluirLista}
           />
         )}
       </div>

@@ -9,7 +9,7 @@ import RecorrenteModal from '@/components/Receitas/RecorrenteModal';
 import VincularLancamentosModal, { janelaVinculo, type Lancamento } from '@/components/Pagamentos/VincularLancamentosModal';
 import { supabase } from '@/lib/supabase';
 import { mesAtual, formatarMoeda } from '@/lib/dateUtils';
-import type { Transacao, Categoria, MetodoPagamento, FiltroMes, OrigemReceita, ReceitaRecorrente } from '@/types';
+import { MESES_SEM_PRAZO, type Transacao, type Categoria, type MetodoPagamento, type FiltroMes, type OrigemReceita, type ReceitaRecorrente } from '@/types';
 import { confirmar } from '@/components/ui/confirmar';
 
 function isPagamentoFatura(t: Transacao) {
@@ -375,6 +375,7 @@ export default function ReceitasPage() {
                         <p className="text-xs text-zinc-400 dark:text-[#888] truncate">
                           {r.metodos_pagamento?.nome ?? 'Banco'} · dia {r.dia_previsto} · {r.criado_por}
                           {r.origens_receita?.nome ? ` · ${r.origens_receita.nome}` : ''}
+                          {r.meses >= MESES_SEM_PRAZO ? ' · sem prazo' : ''}
                         </p>
                         {candidata && (
                           <p className="text-xs text-sky-600 dark:text-sky-400 truncate mt-0.5">

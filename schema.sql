@@ -68,7 +68,9 @@ create table if not exists receitas_recorrentes (
   metodo_pagamento_id   uuid not null references metodos_pagamento(id),
   origem_receita_id     uuid references origens_receita(id),
   inicio                date not null default (date_trunc('month', now()))::date,
-  meses                 integer not null default 12 check (meses >= 1 and meses <= 60),
+  -- "Sem prazo" no app grava 1200 (100 anos): os filtros já são
+  -- "inicio <= mês < inicio + meses" e valem para os dois casos.
+  meses                 integer not null default 12 check (meses >= 1 and meses <= 1200),
   ativo                 boolean not null default true,
   created_at            timestamptz not null default now(),
   criado_por            text not null default 'Usuário'
@@ -199,6 +201,22 @@ create table if not exists compras_itens (
   created_at  timestamptz default now()
 );
 
+-- Listas personalizadas de produtos (ex.: "Feira", "Farmácia"). Um produto pode
+-- estar em várias — por isso a tabela de junção em vez de uma coluna no produto.
+create table if not exists compras_listas (
+  id          uuid primary key default gen_random_uuid(),
+  nome        text not null,
+  cor_hex     text not null default '#B5ED7A',
+  created_at  timestamptz default now()
+);
+
+create table if not exists compras_lista_itens (
+  lista_id    uuid not null references compras_listas(id) on delete cascade,
+  produto_id  uuid not null references compras_produtos(id) on delete cascade,
+  created_at  timestamptz default now(),
+  primary key (lista_id, produto_id)
+);
+
 create table if not exists compras_apelidos (
   id          uuid primary key default gen_random_uuid(),
   texto_cupom text not null unique,
@@ -217,6 +235,8 @@ create table if not exists transferencia_termos (
 -- ============================================================
 
 create unique index if not exists compras_produtos_nome_norm_idx on compras_produtos (lower(btrim(nome)));
+create unique index if not exists compras_listas_nome_norm_idx on compras_listas (lower(btrim(nome)));
+create index if not exists compras_lista_itens_produto_idx on compras_lista_itens (produto_id);
 create index if not exists compras_itens_compra_idx on compras_itens (compra_id);
 create index if not exists compras_itens_produto_idx on compras_itens (produto_id);
 create index if not exists idx_pagamentos_mensais_mes on pagamentos_mensais (ano, mes);
@@ -248,7 +268,8 @@ begin
     'metodos_pagamento', 'categorias', 'origens_receita', 'regras_categorizacao',
     'receitas_recorrentes', 'transacoes', 'contas_agendadas', 'pagamentos_mensais',
     'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
-    'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos'
+    'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
+    'compras_listas', 'compras_lista_itens'
   ]
   loop
     execute format('alter table %I enable row level security', t);

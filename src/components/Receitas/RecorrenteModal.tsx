@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { X, Loader2, Check, Infinity as InfinityIcon } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import { supabase } from '@/lib/supabase';
-import type { MetodoPagamento, OrigemReceita, FiltroMes, ReceitaRecorrente } from '@/types';
+import { MESES_SEM_PRAZO, type MetodoPagamento, type OrigemReceita, type FiltroMes, type ReceitaRecorrente } from '@/types';
 import { useMembros } from '@/lib/membros';
 
 interface Props {
@@ -30,7 +30,9 @@ export default function RecorrenteModal({ open, onClose, metodos, origens, filtr
   const [origemId, setOrigemId] = useState(base?.origem_receita_id ?? '');
   // Vazio até escolher: a lista vem do banco depois da primeira renderização.
   const [criadoPor, setCriadoPor] = useState(base?.criado_por ?? '');
-  const [meses, setMeses] = useState(r ? String(r.meses) : '12');
+  const semPrazoInicial = r ? r.meses >= MESES_SEM_PRAZO : false;
+  const [semPrazo, setSemPrazo] = useState(semPrazoInicial);
+  const [meses, setMeses] = useState(r && !semPrazoInicial ? String(r.meses) : '12');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -44,9 +46,11 @@ export default function RecorrenteModal({ open, onClose, metodos, origens, filtr
     setErro('');
     const v = parseFloat(valor.replace(',', '.'));
     const d = parseInt(dia);
-    const m = parseInt(meses);
+    const m = semPrazo ? MESES_SEM_PRAZO : parseInt(meses);
     if (!descricao.trim() || !v || v <= 0 || !d || d < 1 || d > 31 || !metodoId || !m || m < 1) {
-      setErro('Preencha descrição, valor, dia (1–31), banco e quantidade de meses.');
+      setErro(semPrazo
+        ? 'Preencha descrição, valor, dia (1–31) e banco.'
+        : 'Preencha descrição, valor, dia (1–31), banco e quantidade de meses.');
       return;
     }
 
@@ -58,7 +62,7 @@ export default function RecorrenteModal({ open, onClose, metodos, origens, filtr
       metodo_pagamento_id: metodoId,
       origem_receita_id: origemId || null,
       criado_por: criadoPor || membros[0],
-      meses: Math.min(m, 60),
+      meses: Math.min(m, semPrazo ? MESES_SEM_PRAZO : 60),
     };
 
     const { error } = r
@@ -159,21 +163,50 @@ export default function RecorrenteModal({ open, onClose, metodos, origens, filtr
             </div>
           </div>
 
-          <div>
-            <label className="label">Receber por quantos meses?</label>
-            <input
-              type="number"
-              min={1}
-              max={60}
-              className="input w-32"
-              value={meses}
-              onChange={e => setMeses(e.target.value)}
-            />
-            <p className="text-xs text-zinc-400 dark:text-[#666] mt-1">
-              {r
-                ? `Contados a partir de ${r.inicio.slice(5, 7)}/${r.inicio.slice(0, 4)} (início original).`
-                : `Contados a partir de ${inicioLabel} (mês selecionado).`}
-            </p>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => setSemPrazo(v => !v)}
+              className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors ${
+                semPrazo
+                  ? 'border-[#B5ED7A]/40 bg-[#B5ED7A]/10'
+                  : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                semPrazo ? 'bg-[#B5ED7A] border-[#B5ED7A] text-[#131316]' : 'border-zinc-300 dark:border-white/20 text-transparent'
+              }`}>
+                <Check size={13} strokeWidth={3} />
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-zinc-900 dark:text-white">
+                  <InfinityIcon size={14} className="text-zinc-400 dark:text-[#888]" />
+                  Sem prazo definido
+                </span>
+                <span className="block text-xs text-zinc-500 dark:text-[#888] mt-0.5">
+                  Continua prevista todo mês até você excluir a recorrente.
+                </span>
+              </span>
+            </button>
+
+            {!semPrazo && (
+              <div>
+                <label className="label">Receber por quantos meses?</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  className="input w-32"
+                  value={meses}
+                  onChange={e => setMeses(e.target.value)}
+                />
+                <p className="text-xs text-zinc-400 dark:text-[#666] mt-1">
+                  {r
+                    ? `Contados a partir de ${r.inicio.slice(5, 7)}/${r.inicio.slice(0, 4)} (início original).`
+                    : `Contados a partir de ${inicioLabel} (mês selecionado).`}
+                </p>
+              </div>
+            )}
           </div>
 
           {erro && <p className="text-sm text-rose-500">{erro}</p>}

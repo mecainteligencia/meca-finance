@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type {
   ComprasProduto,
+  ComprasLista,
   CompraItemInput,
   NfceItem,
   UltimoValor,
@@ -14,14 +15,17 @@ export function normalizar(nome: string): string {
 
 // ── Lista de produtos (US1) ──────────────────────────────────────────
 
-/** Produtos ativos da lista, ordenados por nome. */
+/** Produtos ativos da lista, ordenados por nome, já com as listas de cada um. */
 export async function listarProdutos(): Promise<ComprasProduto[]> {
-  const { data } = await supabase
-    .from('compras_produtos')
-    .select('*')
-    .eq('ativo', true)
-    .order('nome');
-  return (data ?? []) as ComprasProduto[];
+  const [{ data }, { data: vinculos }] = await Promise.all([
+    supabase.from('compras_produtos').select('*').eq('ativo', true).order('nome'),
+    supabase.from('compras_lista_itens').select('lista_id, produto_id'),
+  ]);
+
+  const porProduto: Record<string, string[]> = {};
+  for (const v of vinculos ?? []) (porProduto[v.produto_id] ??= []).push(v.lista_id);
+
+  return (data ?? []).map((p) => ({ ...p, listas: porProduto[p.id] ?? [] })) as ComprasProduto[];
 }
 
 /**
@@ -69,16 +73,113 @@ export async function toggleComprar(id: string, precisa: boolean): Promise<void>
     .eq('id', id);
 }
 
-/** Renomeia um produto. */
+/** Renomeia um produto. O índice único por nome normalizado pode recusar —
+ *  sem checar o erro, a tela recarregava com o nome antigo e nenhuma explicação. */
 export async function renomearProduto(id: string, nome: string): Promise<void> {
   const limpo = nome.trim();
   if (!limpo) throw new Error('Informe o nome do produto.');
-  await supabase.from('compras_produtos').update({ nome: limpo }).eq('id', id);
+  const { error } = await supabase.from('compras_produtos').update({ nome: limpo }).eq('id', id);
+  if (error) {
+    throw new Error(error.code === '23505'
+      ? `Já existe um produto chamado "${limpo}".`
+      : 'Não foi possível renomear o produto.');
+  }
 }
 
 /** Remove o produto da lista ativa (arquiva); o histórico é preservado. */
 export async function inativarProduto(id: string): Promise<void> {
   await supabase.from('compras_produtos').update({ ativo: false }).eq('id', id);
+}
+
+// ── Listas personalizadas ────────────────────────────────────────────
+
+/** Cores das listas: matizes distintos, para as etiquetas realmente diferenciarem. */
+const CORES_LISTA = ['#B5ED7A', '#60a5fa', '#f472b6', '#fbbf24', '#a78bfa', '#2dd4bf'];
+
+/** Listas cadastradas, por nome. */
+export async function listarListas(): Promise<ComprasLista[]> {
+  const { data } = await supabase.from('compras_listas').select('*').order('nome');
+  return (data ?? []) as ComprasLista[];
+}
+
+/** Cria uma lista. O índice único no banco barra nome repetido.
+ *  Sem cor informada, pega a próxima da paleta — duas listas seguidas com a
+ *  mesma cor tornariam as etiquetas inúteis. */
+export async function criarLista(nome: string, cor?: string): Promise<ComprasLista> {
+  const limpo = nome.trim();
+  if (!limpo) throw new Error('Informe o nome da lista.');
+
+  const { count } = await supabase.from('compras_listas').select('id', { count: 'exact', head: true });
+  const { data, error } = await supabase
+    .from('compras_listas')
+    .insert({ nome: limpo, cor_hex: cor ?? CORES_LISTA[(count ?? 0) % CORES_LISTA.length] })
+    .select()
+    .single();
+
+  if (error) {
+    // 23505 = unique_violation. Qualquer outro erro é outra coisa, e dizer
+    // "nome repetido" para uma falha de rede manda o usuário caçar o problema errado.
+    throw new Error(error.code === '23505'
+      ? 'Já existe uma lista com esse nome.'
+      : 'Não foi possível criar a lista. Tente de novo.');
+  }
+  return data as ComprasLista;
+}
+
+/** Apaga a lista. Os produtos continuam existindo — só saem desse recorte
+ *  (o `on delete cascade` limpa os vínculos). */
+export async function excluirLista(id: string): Promise<void> {
+  await supabase.from('compras_listas').delete().eq('id', id);
+}
+
+/** Inclui o produto numa lista sem mexer nas outras em que ele já esteja.
+ *  Usado ao digitar um nome com uma lista aberta — o produto pode já existir. */
+export async function incluirProdutoNaLista(produtoId: string, listaId: string): Promise<void> {
+  // Já estar na lista é o caso comum (digitar um nome que já existe): checar
+  // antes evita depender do erro de chave duplicada para seguir em frente.
+  const { data } = await supabase
+    .from('compras_lista_itens')
+    .select('produto_id')
+    .eq('produto_id', produtoId)
+    .eq('lista_id', listaId)
+    .maybeSingle();
+  if (data) return;
+
+  await supabase.from('compras_lista_itens').insert({ lista_id: listaId, produto_id: produtoId });
+}
+
+/**
+ * Define em quais listas o produto aparece.
+ *
+ * Inclui antes de remover, de propósito: são duas chamadas sem transação, e na
+ * ordem inversa uma falha no meio deixaria o produto sem lista nenhuma. Assim o
+ * pior caso é sobrar um vínculo antigo — visível na tela e corrigível num clique.
+ */
+export async function definirListasDoProduto(produtoId: string, listaIds: string[]): Promise<void> {
+  const { data: atuais } = await supabase
+    .from('compras_lista_itens')
+    .select('lista_id')
+    .eq('produto_id', produtoId);
+
+  const antes = (atuais ?? []).map((v) => v.lista_id as string);
+  const incluir = listaIds.filter((id) => !antes.includes(id));
+  const remover = antes.filter((id) => !listaIds.includes(id));
+
+  if (incluir.length) {
+    const { error } = await supabase
+      .from('compras_lista_itens')
+      .insert(incluir.map((lista_id) => ({ lista_id, produto_id: produtoId })));
+    if (error) throw new Error('Não foi possível salvar as listas do produto.');
+  }
+
+  if (remover.length) {
+    const { error } = await supabase
+      .from('compras_lista_itens')
+      .delete()
+      .eq('produto_id', produtoId)
+      .in('lista_id', remover);
+    if (error) throw new Error('Não foi possível salvar as listas do produto.');
+  }
 }
 
 // ── Histórico e valores (US2) ────────────────────────────────────────
@@ -222,6 +323,8 @@ export async function salvarCompra(
     .single();
   if (erroCompra) throw erroCompra;
 
+  const comprados: string[] = [];
+
   for (const item of itens) {
     let produtoId = item.produto_id ?? null;
 
@@ -239,6 +342,8 @@ export async function salvarCompra(
       nome_cupom: item.nome_cupom ?? null,
     });
 
+    if (produtoId) comprados.push(produtoId);
+
     // Aprende a associação texto do cupom → produto.
     if (produtoId && item.nome_cupom) {
       await supabase
@@ -248,5 +353,15 @@ export async function salvarCompra(
           { onConflict: 'texto_cupom' }
         );
     }
+  }
+
+  // O que foi comprado sai do "Para comprar": senão o painel vira depósito do
+  // que já está na despensa. Só os produtos desta compra — o resto continua
+  // marcado. Falha aqui não invalida a compra, que já está gravada.
+  if (comprados.length) {
+    await supabase
+      .from('compras_produtos')
+      .update({ precisa_comprar: false })
+      .in('id', comprados);
   }
 }
