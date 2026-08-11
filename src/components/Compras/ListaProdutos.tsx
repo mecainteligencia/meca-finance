@@ -358,13 +358,21 @@ export default function ListaProdutos({
           {listas.map((l) => {
             const ativa = listaAtiva === l.id;
             return (
-              <span key={l.id} className="inline-flex items-center">
+              // Borda, fundo e arredondamento ficam no container, não em cada
+              // botão: dois botões com bordas próprias desalinham em altura e
+              // deixam a emenda entre eles à mostra.
+              <span
+                key={l.id}
+                className={`inline-flex items-center rounded-full border text-xs font-semibold transition-colors ${
+                  ativa
+                    ? 'border-transparent text-[#131316]'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-[#888] hover:border-zinc-300 dark:hover:border-white/25'
+                }`}
+                style={ativa ? { backgroundColor: l.cor_hex } : undefined}
+              >
                 <button
                   onClick={() => setListaAtiva(ativa ? '' : l.id)}
-                  className={`px-3 py-1 text-xs font-semibold border transition-colors ${
-                    ativa ? 'border-transparent text-[#131316] rounded-l-full' : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-[#888] hover:border-zinc-300 dark:hover:border-white/25 rounded-full'
-                  }`}
-                  style={ativa ? { backgroundColor: l.cor_hex } : undefined}
+                  className={`py-1 pl-3 ${ativa ? 'pr-1.5' : 'pr-3'}`}
                 >
                   {l.nome} <span className="opacity-60">{contarNaLista(l.id)}</span>
                 </button>
@@ -372,8 +380,7 @@ export default function ListaProdutos({
                   <button
                     onClick={() => onExcluirLista(l.id)}
                     title="Excluir lista (os produtos continuam)"
-                    className="px-2 py-1 rounded-r-full text-[#131316]/60 hover:text-[#131316]"
-                    style={{ backgroundColor: l.cor_hex }}
+                    className="py-1 pr-2.5 pl-0.5 opacity-45 hover:opacity-100 transition-opacity"
                   >
                     <Trash2 size={12} />
                   </button>
