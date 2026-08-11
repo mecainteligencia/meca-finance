@@ -21,6 +21,23 @@
 -- gen_random_uuid() já vem habilitado por padrão em todo projeto Supabase
 -- (extensão pgcrypto pré-instalada). Se estiver rodando em outro Postgres
 -- e a função não existir, rode antes: create extension if not exists pgcrypto;
+--
+-- ------------------------------------------------------------
+-- AO ALTERAR ESTE ARQUIVO, lembre de quem já rodou uma versão anterior:
+-- ele roda o arquivo de novo e espera receber a novidade.
+--
+--   Tabela nova ....... automático (create table if not exists)
+--   Índice novo ....... automático (create index if not exists)
+--   Política de RLS ... automático (o bloco DO recria todas)
+--   COLUNA nova ....... NÃO chega. Escreva também:
+--                       alter table X add column if not exists ...
+--   CHECK alterado .... NÃO chega. Escreva também:
+--                       alter table X drop constraint if exists ...;
+--                       alter table X add constraint ... check (...);
+--
+-- Mexer só no bloco create table funciona na sua máquina e falha silenciosamente
+-- na de quem já instalou — o create table if not exists simplesmente não roda.
+-- ------------------------------------------------------------
 -- ============================================================
 
 -- ============================================================
@@ -75,6 +92,13 @@ create table if not exists receitas_recorrentes (
   created_at            timestamptz not null default now(),
   criado_por            text not null default 'Usuário'
 );
+
+-- Instalações anteriores ao "sem prazo" têm o limite antigo de 60 meses, e o
+-- create table acima não as alcança. Sem isto, salvar "sem prazo" falha com
+-- violação de constraint em quem já usava o app.
+alter table receitas_recorrentes drop constraint if exists receitas_recorrentes_meses_check;
+alter table receitas_recorrentes add constraint receitas_recorrentes_meses_check
+  check (meses >= 1 and meses <= 1200);
 
 -- contas_agendadas e pagamentos_mensais vêm ANTES de transacoes: esta última tem
 -- uma chave estrangeira para pagamentos_mensais, e o Postgres exige que a tabela
