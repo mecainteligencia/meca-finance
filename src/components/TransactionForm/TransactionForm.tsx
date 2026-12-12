@@ -79,15 +79,26 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
     // Camada 1: regras rígidas, no mesmo sentido da importação: o termo da regra
     // dentro da descrição, e o mais longo (mais específico) vence. Carregadas uma
     // vez por formulário, não a cada tecla. csvImport sob demanda: ele traz o
-    // papaparse, que não precisa pesar no painel.
-    const { normalizarTexto } = await import('@/lib/csvImport');
-    regrasCache.current ??= buscarTudo<RegraCategorizacao>((de, ate) =>
-      supabase.from('regras_categorizacao').select('*').order('id').range(de, ate)
-    ).then(({ data }) => (data ?? [])
-      .map(r => ({ ...r, termo_busca: normalizarTexto(r.termo_busca) }))
-      .sort((a, b) => b.termo_busca.length - a.termo_busca.length));
-    const descNorm = normalizarTexto(desc);
-    const regra = (await regrasCache.current).find(r => r.termo_busca && descNorm.includes(r.termo_busca));
+    // papaparse, que não precisa pesar no painel. Termo com menos de 3 letras
+    // fica de fora, como na importação. Falha de rede aqui não trava a sugestão:
+    // segue para a IA e tenta as regras de novo na próxima digitação.
+    let regra: RegraCategorizacao | undefined;
+    try {
+      const { normalizarTexto } = await import('@/lib/csvImport');
+      regrasCache.current ??= buscarTudo<RegraCategorizacao>((de, ate) =>
+        supabase.from('regras_categorizacao').select('*').order('id').range(de, ate)
+      ).then(({ data, error }) => {
+        if (error) throw error;
+        return (data ?? [])
+          .map(r => ({ ...r, termo_busca: normalizarTexto(r.termo_busca) }))
+          .filter(r => r.termo_busca.length >= 3)
+          .sort((a, b) => b.termo_busca.length - a.termo_busca.length);
+      });
+      const descNorm = normalizarTexto(desc);
+      regra = (await regrasCache.current).find(r => descNorm.includes(r.termo_busca));
+    } catch {
+      regrasCache.current = undefined;
+    }
 
     if (regra) {
       if (regra.categoria_id_sugerida) setCategoriaId(regra.categoria_id_sugerida);

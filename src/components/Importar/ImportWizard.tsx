@@ -431,14 +431,15 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
 
     // 4) Auto-categorização por regras (termo contido na descrição).
     // A mais específica vence: com "ifood" e "ifood mercado", o termo mais longo
-    // decide. Pela ordem do id (UUID) o vencedor era sorteio.
+    // decide. Pela ordem do id (UUID) o vencedor era sorteio. Termo com menos de
+    // 3 letras ("pa") casaria com "padaria" e "papelaria": fica de fora.
     const regrasList = ((regras ?? []) as RegraCategorizacao[])
       .map(r => ({ ...r, termo_busca: normalizarTexto(r.termo_busca) }))
+      .filter(r => r.termo_busca.length >= 3)
       .sort((a, b) => b.termo_busca.length - a.termo_busca.length);
     for (const linha of processadas) {
       for (const regra of regrasList) {
-        const termo = regra.termo_busca;
-        if (termo && linha.descricaoNorm.includes(termo)) {
+        if (linha.descricaoNorm.includes(regra.termo_busca)) {
           linha.categoriaId = regra.categoria_id_sugerida;
           linha.origemCategoria = 'regra';
           break;
