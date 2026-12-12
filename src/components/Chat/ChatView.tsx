@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import { Sparkles, PenLine, TrendingUp, HelpCircle, Trophy } from 'lucide-react';
 import { apiFetch } from '@/lib/api-fetch';
 import { inserirTransacao, inserirLote, montarPropostaImagem } from '@/lib/chatActions';
@@ -298,6 +299,9 @@ export default function ChatView({ resumo, resumoAnterior, transacoes, historico
                 </button>
               ))}
             </div>
+            <Link href="/configuracoes?tab=ia" className="mt-5 text-xs text-zinc-500 dark:text-[#888] underline underline-offset-2 hover:text-zinc-800 dark:hover:text-white">
+              Prefere conversar no Claude ou no ChatGPT? Veja como conectar
+            </Link>
           </div>
         ) : (
           <>
