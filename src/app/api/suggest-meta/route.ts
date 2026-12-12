@@ -95,7 +95,7 @@ Responda SOMENTE com JSON válido:
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 150,
+        max_tokens: 2000,
         temperature: 0.1,
         messages: [
           {

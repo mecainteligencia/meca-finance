@@ -314,7 +314,7 @@ create index if not exists idx_transacoes_data_fatura on transacoes (data_fatura
 -- família deve ter seu próprio projeto Supabase (não compartilhar um banco
 -- entre famílias diferentes).
 --
--- Rotas server-side (cron de notificações, análise mensal via IA) usam a
+-- Rotas server-side (cron de notificações, chat com IA) usam a
 -- service role key (src/lib/supabase-admin.ts), que ignora RLS.
 -- ============================================================
 

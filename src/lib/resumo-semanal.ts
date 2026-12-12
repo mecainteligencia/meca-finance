@@ -99,7 +99,7 @@ async function fraseDaIA(numeros: string): Promise<string | null> {
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 120,
+        max_tokens: 2000,
         temperature: 0.4,
         messages: [{
           role: 'user',

@@ -70,7 +70,7 @@ Regras:
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 300,
+        max_tokens: 2000,
         temperature: 0,
         messages: [
           { role: 'system', content: 'Você traduz buscas em linguagem natural para filtros JSON. Responda APENAS com JSON válido.' },

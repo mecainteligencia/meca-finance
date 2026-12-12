@@ -11,13 +11,10 @@ import SummaryCards from '@/components/Dashboard/SummaryCards';
 import TransactionTable from '@/components/Dashboard/TransactionTable';
 import AnnualTable from '@/components/Dashboard/AnnualTable';
 import ProjecaoTable from '@/components/Dashboard/ProjecaoTable';
-import MonthlyInsight from '@/components/Dashboard/MonthlyInsight';
 import TransactionModal from '@/components/TransactionForm/TransactionModal';
 import { supabase } from '@/lib/supabase';
-import { apiFetch } from '@/lib/api-fetch';
 import { mesAtual, formatarMoeda } from '@/lib/dateUtils';
 import type { Transacao, Categoria, MetodoPagamento, ResumoDashboard, FiltroMes, OrigemReceita } from '@/types';
-import type { InsightMensal } from '@/app/api/analise-mensal/route';
 import { confirmar, falhou } from '@/components/ui/confirmar';
 import { apagarTransacoes } from '@/lib/pagamentos';
 import { useTelaGrande } from '@/lib/useTelaGrande';
@@ -86,10 +83,6 @@ export default function DashboardPage() {
   // Categoria escolhida na Visão Anual; a tabela remonta ao trocar de aba e já nasce filtrada.
   const [catFiltro, setCatFiltro] = useState<{ id: string; nome: string } | null>(null);
 
-  // Feature 4: análise mensal
-  const [insight, setInsight] = useState<InsightMensal | null>(null);
-  const [carregandoAnalise, setCarregandoAnalise] = useState(false);
-
   // Painel lateral de cards (minimizável)
   const [painelAberto, setPainelAberto] = useState(true);
 
@@ -132,71 +125,9 @@ export default function DashboardPage() {
     setResumo(atual.resumo);
     setResumoAnt(anterior.resumo);
     setLoading(false);
-    return { transacoes: atual.transacoes, resumo: atual.resumo, resumoAnt: anterior.resumo };
   }, [filtro]);
 
-  // Carrega ou gera análise mensal quando muda o mês
-  const carregarAnalise = useCallback(async (resumoAtual: ResumoDashboard, resumoAnterior: ResumoDashboard, transacoesDoMes: Transacao[]) => {
-    const chave = `analise_mensal_${filtro.ano}_${String(filtro.mes).padStart(2, '0')}`;
-
-    // Verifica cache no banco
-    const { data: cached } = await supabase
-      .from('configuracoes')
-      .select('valor')
-      .eq('chave', chave)
-      .maybeSingle(); // mês sem análise guardada é o caso comum, não erro
-
-    if (cached?.valor) {
-      try { setInsight(JSON.parse(cached.valor)); } catch { /* cache inválido */ }
-      return;
-    }
-
-    // Sem cache: gera via IA
-    const totalGastos = resumoAtual.totalFixos + resumoAtual.totalVariaveis + resumoAtual.totalFaturasCartao;
-    if (totalGastos === 0) return; // mês sem gastos, não gera análise
-
-    setCarregandoAnalise(true);
-    setInsight(null);
-
-    // Monta top categorias a partir das transações do mês
-    const gastosPorCategoria: Record<string, { nome: string; valor: number }> = {};
-    for (const t of transacoesDoMes) {
-      if (t.valor >= 0 || !t.categorias) continue;
-      const id = t.categoria_id ?? '';
-      if (!gastosPorCategoria[id]) gastosPorCategoria[id] = { nome: t.categorias.nome, valor: 0 };
-      gastosPorCategoria[id].valor += Math.abs(t.valor);
-    }
-    const topCategorias = Object.values(gastosPorCategoria)
-      .sort((a, b) => b.valor - a.valor)
-      .slice(0, 5);
-
-    try {
-      const res = await apiFetch('/api/analise-mensal', {
-        method: 'POST',
-        body: JSON.stringify({
-          mes: filtro.mes,
-          ano: filtro.ano,
-          resumo: resumoAtual,
-          resumoAnterior,
-          topCategorias,
-        }),
-      });
-      if (res.ok) {
-        const { insight: dados } = await res.json();
-        setInsight(dados);
-      }
-    } catch { /* silencioso */ }
-
-    setCarregandoAnalise(false);
-  }, [filtro]);
-
-  useEffect(() => {
-    setInsight(null);
-    setCarregandoAnalise(false);
-    carregar().then(dados => {
-      if (dados) carregarAnalise(dados.resumo, dados.resumoAnt, dados.transacoes);
-    });
-  }, [carregar, carregarAnalise]);
+  useEffect(() => { carregar(); }, [carregar]);
 
   async function excluirTransacao(t: Transacao) {
     if (t.grupo_parcela) {
@@ -352,12 +283,6 @@ export default function DashboardPage() {
             }`}>
               <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} compact />
               <SaldoContas />
-              <MonthlyInsight
-                insight={insight}
-                carregando={carregandoAnalise}
-                mes={filtro.mes}
-                ano={filtro.ano}
-              />
             </div>
           </div>
 
@@ -398,12 +323,6 @@ export default function DashboardPage() {
         <div className="lg:hidden flex flex-col gap-4">
           <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} />
           <SaldoContas />
-          <MonthlyInsight
-            insight={insight}
-            carregando={carregandoAnalise}
-            mes={filtro.mes}
-            ano={filtro.ano}
-          />
         </div>
 
         {/* Mobile: lista de transações recentes */}
