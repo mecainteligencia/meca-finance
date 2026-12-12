@@ -1,44 +1,35 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { precisaSegundaEtapa } from '@/components/Auth/CodigoDuasEtapas';
 
-// O AppLayout é montado por página, então este guard remonta a cada navegação.
-// Sem lembrar que a sessão já foi validada, toda troca de aba escondia a tela
-// atrás do spinner enquanto o getSession() ia e voltava.
-let sessaoValidada = false;
-
+// Fica no layout das telas do app, que não remonta ao navegar: a sessão é
+// conferida uma vez por abertura, e depois só o fim da sessão é observado.
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const [verificando, setVerificando] = useState(!sessaoValidada);
+  const [verificando, setVerificando] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session && pathname !== '/login') {
-        sessaoValidada = false;
-        router.replace('/login');
-      } else {
-        sessaoValidada = true;
-        setVerificando(false);
-      }
+    supabase.auth.getSession().then(async ({ data }) => {
+      // Senha certa sem o código da verificação em duas etapas não entra: o banco
+      // recusaria os dados de qualquer jeito (schema.sql), e a tela ficaria vazia.
+      if (!data.session || await precisaSegundaEtapa()) router.replace('/login');
+      else setVerificando(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!session && pathname !== '/login') {
-        sessaoValidada = false;
-        router.replace('/login');
-      }
+    const { data: listener } = supabase.auth.onAuthStateChange((_evento, session) => {
+      if (!session) router.replace('/login');
     });
 
     return () => listener.subscription.unsubscribe();
-  }, [pathname, router]);
+  }, [router]);
 
   if (verificando) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-[#0c0c0f]">
-        <div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-[#131316]">
+        <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
       </div>
     );
   }

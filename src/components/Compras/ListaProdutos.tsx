@@ -59,7 +59,7 @@ function LinhaProduto({ produto, ultimo, listas, onToggle, onSalvar, onRemover, 
 
   if (editando) {
     return (
-      <div className="rounded-2xl border border-[#B5ED7A]/30 bg-[#B5ED7A]/[0.06] px-3 py-3 space-y-3">
+      <div className="rounded-2xl border border-primary/30 bg-primary/[0.06] px-3 py-3 space-y-3">
         <div className="flex items-center gap-2">
           <input
             autoFocus
@@ -131,8 +131,8 @@ function LinhaProduto({ produto, ultimo, listas, onToggle, onSalvar, onRemover, 
         aria-label={produto.precisa_comprar ? 'Tirar do carrinho' : 'Marcar para comprar'}
         className={`shrink-0 w-6 h-6 rounded-lg border flex items-center justify-center transition-colors
           ${produto.precisa_comprar
-            ? 'bg-[#B5ED7A] border-[#B5ED7A] text-[#131316]'
-            : 'border-zinc-300 dark:border-white/15 text-transparent hover:border-[#B5ED7A]'
+            ? 'bg-primary border-primary text-[#131316]'
+            : 'border-zinc-300 dark:border-white/15 text-transparent hover:border-primary'
           }`}
       >
         <Check size={14} strokeWidth={3} />
@@ -309,9 +309,9 @@ export default function ListaProdutos({
           className="w-full flex items-center gap-2.5 px-5 py-4 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors"
         >
           {carrinhoAberto ? <ChevronDown size={16} className="text-zinc-400" /> : <ChevronRight size={16} className="text-zinc-400" />}
-          <ShoppingBasket size={17} className="text-[#5a8a2a] dark:text-[#B5ED7A]" />
+          <ShoppingBasket size={17} className="text-[#5a8a2a] dark:text-primary" />
           <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white">Para comprar</h2>
-          <span className="ml-auto text-xs font-semibold px-3 py-1 rounded-full bg-[#B5ED7A]/15 text-[#5a8a2a] dark:text-[#B5ED7A]">
+          <span className="ml-auto text-xs font-semibold px-3 py-1 rounded-full bg-primary/15 text-[#5a8a2a] dark:text-primary">
             {carrinho.length}
           </span>
         </button>

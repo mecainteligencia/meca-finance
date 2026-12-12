@@ -60,11 +60,14 @@ Responda SOMENTE com JSON válido:
 
     const data = await response.json();
     const content = data.choices?.[0]?.message?.content ?? '';
-    const resultado = extrairJson(content);
-    if (!resultado) {
+    const resultado = extrairJson<{ prioridade?: unknown; raciocinio?: unknown }>(content);
+    // O banco só aceita estes três valores: um "supérfluo" com acento vindo da IA,
+    // aplicado na tela, faria a categoria falhar ao salvar.
+    const prioridade = String(resultado?.prioridade ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    if (!['essencial', 'importante', 'superfluo'].includes(prioridade)) {
       return NextResponse.json({ error: 'Resposta inválida da IA' }, { status: 502 });
     }
-    return NextResponse.json(resultado);
+    return NextResponse.json({ prioridade, raciocinio: String(resultado?.raciocinio ?? '') });
   } catch (err) {
     console.error('Erro suggest-prioridade:', err);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });

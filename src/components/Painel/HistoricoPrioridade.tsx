@@ -1,5 +1,6 @@
 'use client';
 
+import { valoresOcultos, MASCARA } from '@/lib/valores-ocultos';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { TrendingUp } from 'lucide-react';
 import { formatarMoeda } from '@/lib/dateUtils';
@@ -12,6 +13,7 @@ interface Props {
 }
 
 function tickValor(v: number) {
+  if (valoresOcultos()) return MASCARA;
   return v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : `${v}`;
 }
 
@@ -83,7 +85,7 @@ export default function HistoricoPrioridade({ historicoFixo, historicoVariavel }
     <div className="card p-5 mt-4">
       <div className="flex items-center gap-2.5 mb-5">
         <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5">
-          <TrendingUp size={15} className="text-zinc-600 dark:text-[#B5ED7A]" />
+          <TrendingUp size={15} className="text-zinc-600 dark:text-primary" />
         </span>
         <div>
           <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white leading-tight">

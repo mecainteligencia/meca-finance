@@ -3,6 +3,7 @@ import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import type { NfceParseResult } from '@/types';
 import { extrairJson } from '@/lib/extrair-json';
+import { limparNota } from '@/lib/nota-fiscal';
 
 /**
  * Recebe o link da NFC-e (obtido pelo QR Code do cupom), busca a página
@@ -17,7 +18,11 @@ export async function POST(req: NextRequest) {
   try {
     const { url, produtos } = await req.json();
 
-    if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+    // Só sites de governo (as SEFAZ estaduais): o servidor busca o endereço recebido,
+    // e sem esse limite serviria para buscar qualquer coisa em nome do app.
+    let host = '';
+    try { host = new URL(url).hostname; } catch { /* inválido */ }
+    if (!/^https?:\/\//i.test(url) || !host.endsWith('.gov.br')) {
       return NextResponse.json({ error: 'Link da NFC-e inválido.' }, { status: 400 });
     }
     if (!Array.isArray(produtos)) {
@@ -119,7 +124,7 @@ ${texto}`;
         { status: 500 }
       );
     }
-    return NextResponse.json(resultado);
+    return NextResponse.json(limparNota(resultado, produtos as { id: string }[]));
   } catch (err) {
     console.error('Erro parse-nfce:', err);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });

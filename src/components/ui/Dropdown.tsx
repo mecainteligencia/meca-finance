@@ -57,7 +57,7 @@ export default function Dropdown({ value, onChange, options, placeholder, icon }
           bg-zinc-100 dark:bg-white/5
           hover:border-zinc-300 dark:hover:border-white/15
           ${ativo
-            ? 'border-[#B5ED7A]/40 dark:border-[#B5ED7A]/30 text-zinc-900 dark:text-white'
+            ? 'border-primary/40 dark:border-primary/30 text-zinc-900 dark:text-white'
             : 'border-zinc-200 dark:border-white/5 text-zinc-700 dark:text-zinc-300'}`}
       >
         {icon}
@@ -78,11 +78,11 @@ export default function Dropdown({ value, onChange, options, placeholder, icon }
                 onClick={() => selecionar(op.value)}
                 className={`flex w-full items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs text-left transition-colors
                   ${selecionado
-                    ? 'bg-[#B5ED7A]/10 text-zinc-900 dark:text-white font-semibold'
+                    ? 'bg-primary/10 text-zinc-900 dark:text-white font-semibold'
                     : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'}`}
               >
                 <span className="truncate">{op.label}</span>
-                {selecionado && <Check size={12} className="shrink-0 text-[#7BA84E] dark:text-[#B5ED7A]" />}
+                {selecionado && <Check size={12} className="shrink-0 text-[#7BA84E] dark:text-primary" />}
               </button>
             );
           })}

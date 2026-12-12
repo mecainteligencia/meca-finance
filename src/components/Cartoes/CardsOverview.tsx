@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Loader2, CreditCard, CalendarClock } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import { formatarMoeda } from '@/lib/dateUtils';
 import type { MetodoPagamento, Transacao } from '@/types';
 
@@ -43,13 +43,16 @@ export default function CardsOverview({ cartoes }: Props) {
     const [yf, mf] = ultimoMes.split('-').map(Number);
     const fim = `${ultimoMes}-${new Date(yf, mf, 0).getDate()}`;
 
-    const { data } = await supabase
+    // Paginado: vários meses de cartão passam das 1000 linhas que o banco devolve por consulta.
+    const { data } = await buscarTudo((de, ate) => supabase
       .from('transacoes')
       .select('metodo_pagamento_id, valor, data_fatura')
       .in('metodo_pagamento_id', cartoes.map(c => c.id))
       .lt('valor', 0)
       .gte('data_fatura', inicio)
-      .lte('data_fatura', fim);
+      .lte('data_fatura', fim)
+      .order('id')
+      .range(de, ate));
 
     const m: Record<string, Record<string, number>> = {};
     for (const c of cartoes) m[c.id] = {};
@@ -63,7 +66,7 @@ export default function CardsOverview({ cartoes }: Props) {
   }
 
   if (loading) {
-    return <div className="h-40 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+    return <div className="h-40 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" /></div>;
   }
 
   const totalPorMes = timeline.map(mes =>
@@ -84,10 +87,10 @@ export default function CardsOverview({ cartoes }: Props) {
           <p className="text-2xl font-bold text-zinc-900 dark:text-white">{formatarMoeda(faturaAtualConsolidada)}</p>
           <p className="text-xs text-zinc-500 mt-1">{rotuloMes(timeline[0])}</p>
         </div>
-        <div className="card p-5 border dark:border-[#B5ED7A]/15">
+        <div className="card p-5 border dark:border-primary/15">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs text-zinc-500 dark:text-[#888] uppercase tracking-wider">A pagar nos próximos {N_MESES} meses</span>
-            <span className="p-2 rounded-xl bg-[#B5ED7A]/10"><CalendarClock size={14} className="text-[#B5ED7A]" /></span>
+            <span className="p-2 rounded-xl bg-primary/10"><CalendarClock size={14} className="text-primary" /></span>
           </div>
           <p className="text-2xl font-bold text-zinc-900 dark:text-white data-num">{formatarMoeda(totalProximos)}</p>
           <p className="text-xs text-zinc-500 mt-1">Inclui parcelas já lançadas</p>
@@ -135,7 +138,7 @@ export default function CardsOverview({ cartoes }: Props) {
               <tr className="text-xs text-zinc-500 uppercase tracking-wider">
                 <th className="text-left font-medium px-2 py-2">Cartão</th>
                 {timeline.map((mes, i) => (
-                  <th key={mes} className={`text-right font-medium px-2 py-2 ${i === 0 ? 'text-[#B5ED7A]' : ''}`}>
+                  <th key={mes} className={`text-right font-medium px-2 py-2 ${i === 0 ? 'text-primary' : ''}`}>
                     {rotuloMes(mes)}
                   </th>
                 ))}
@@ -161,10 +164,10 @@ export default function CardsOverview({ cartoes }: Props) {
                   })}
                 </tr>
               ))}
-              <tr className="border-t-2 border-zinc-300 bg-zinc-200/30">
+              <tr className="border-t-2 border-zinc-300 dark:border-white/10 bg-zinc-200/30 dark:bg-white/[0.02]">
                 <td className="px-2 py-2.5 font-bold text-zinc-900 dark:text-white">Total</td>
                 {totalPorMes.map((v, i) => (
-                  <td key={i} className={`text-right px-2 py-2.5 tabular-nums text-xs font-bold ${i === 0 ? 'text-[#B5ED7A]' : 'text-zinc-900 dark:text-white'}`}>
+                  <td key={i} className={`text-right px-2 py-2.5 tabular-nums text-xs font-bold ${i === 0 ? 'text-primary' : 'text-zinc-900 dark:text-white'}`}>
                     {v > 0 ? formatarMoeda(v).replace('R$', '').trim() : '—'}
                   </td>
                 ))}

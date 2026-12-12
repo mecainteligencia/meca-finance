@@ -54,7 +54,7 @@ export default function ChatComposer({ value, onChange, onSend, onImagem, onExtr
                   onClick={() => { setMenuAberto(false); fileRef.current?.click(); }}
                   className="flex items-center gap-3 w-full text-left p-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                 >
-                  <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#B5ED7A]/10 text-[#B5ED7A] shrink-0">
+                  <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary shrink-0">
                     <Camera size={16} />
                   </span>
                   <span className="min-w-0">
@@ -67,7 +67,7 @@ export default function ChatComposer({ value, onChange, onSend, onImagem, onExtr
                   onClick={() => { setMenuAberto(false); extratoRef.current?.click(); }}
                   className="flex items-center gap-3 w-full text-left p-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                 >
-                  <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#B5ED7A]/10 text-[#B5ED7A] shrink-0">
+                  <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary shrink-0">
                     <ReceiptText size={16} />
                   </span>
                   <span className="min-w-0">
@@ -80,7 +80,7 @@ export default function ChatComposer({ value, onChange, onSend, onImagem, onExtr
                   onClick={() => setMenuAberto(false)}
                   className="flex items-center gap-3 w-full text-left p-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                 >
-                  <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#B5ED7A]/10 text-[#B5ED7A] shrink-0">
+                  <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary shrink-0">
                     <FileSpreadsheet size={16} />
                   </span>
                   <span className="min-w-0">
@@ -98,7 +98,7 @@ export default function ChatComposer({ value, onChange, onSend, onImagem, onExtr
             aria-label="Anexar comprovante ou extrato"
             className={`flex items-center justify-center w-10 h-10 rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${
               menuAberto
-                ? 'bg-[#B5ED7A] text-[#131316] rotate-45'
+                ? 'bg-primary text-[#131316] rotate-45'
                 : 'text-zinc-500 dark:text-[#888] hover:text-zinc-800 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5'
             }`}
           >
@@ -113,7 +113,7 @@ export default function ChatComposer({ value, onChange, onSend, onImagem, onExtr
           onKeyDown={handleKeyDown}
           placeholder="Ex.: gastei 45 no mercado hoje"
           disabled={disabled}
-          className="flex-1 min-w-0 text-sm px-4 py-2.5 rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#18181B] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-[#666] outline-none focus:border-[#B5ED7A]/50 focus:bg-white dark:focus:bg-[#1c1c1f] transition-colors disabled:opacity-50"
+          className="flex-1 min-w-0 text-sm px-4 py-2.5 rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#18181B] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-[#666] outline-none focus:border-primary/50 focus:bg-white dark:focus:bg-[#1c1c1f] transition-colors disabled:opacity-50"
         />
 
         <button
@@ -121,7 +121,7 @@ export default function ChatComposer({ value, onChange, onSend, onImagem, onExtr
           disabled={!value.trim() || disabled}
           aria-label="Enviar"
           className="flex items-center justify-center w-10 h-10 rounded-xl text-[#131316] disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0"
-          style={{ background: 'linear-gradient(135deg, #B5ED7A, #9fdc5f)' }}
+          style={{ background: 'linear-gradient(135deg, rgb(var(--cor-primaria)), color-mix(in srgb, rgb(var(--cor-primaria)), rgb(var(--cor-primaria-escura))))' }}
         >
           <Send size={16} />
         </button>

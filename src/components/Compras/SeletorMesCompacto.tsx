@@ -53,7 +53,7 @@ export default function SeletorMesCompacto({ filtro, onChange }: Props) {
                   }}
                   className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors
                     ${ativo
-                      ? 'bg-[#B5ED7A]/15 text-zinc-900 dark:text-[#B5ED7A] font-semibold'
+                      ? 'bg-primary/15 text-zinc-900 dark:text-primary font-semibold'
                       : 'text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-100 dark:hover:bg-white/5'}`}
                 >
                   {MESES[m.mes - 1]} {m.ano}

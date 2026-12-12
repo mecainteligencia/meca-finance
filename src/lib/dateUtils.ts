@@ -1,5 +1,10 @@
 import { format, addMonths, startOfMonth, getDate } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { valoresOcultos, MASCARA } from './valores-ocultos';
+
+/** Date → YYYY-MM-DD pelo relógio local. toISOString() converte para UTC, e num fuso
+ * à frente de UTC a meia-noite local cai no dia anterior. */
+export const isoData = (d: Date) => format(d, 'yyyy-MM-dd');
 
 export function calcularDataFatura(dataTransacao: Date, diaFechamento: number): Date {
   const dia = getDate(dataTransacao);
@@ -38,10 +43,11 @@ export function dataFaturaDe(
   // Roda em render (o card do chat monta a proposta a partir da saída da IA): uma data
   // inesperada faria toISOString lançar RangeError e derrubar o componente em tela.
   if (!y || !mo || !d) return dataTransacao;
-  return calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento).toISOString().split('T')[0];
+  return isoData(calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento));
 }
 
 export function formatarMoeda(valor: number, semCentavos = false): string {
+  if (valoresOcultos()) return `R$ ${MASCARA}`;
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
@@ -68,6 +74,28 @@ export function nomeMesCurto(mes: number, ano: number): string {
 
 export function isoMes(ano: number, mes: number): string {
   return `${ano}-${String(mes).padStart(2, '0')}`;
+}
+
+/**
+ * Hoje (YYYY-MM-DD) no fuso de São Paulo. toISOString() dá a data em UTC, que
+ * depois das 21h já é o dia seguinte: um gasto lançado à noite saía com data de amanhã.
+ */
+export function hojeISO(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+
+/**
+ * Data YYYY-MM-DD que existe no calendário e cai na janela em volta de hoje.
+ * Barra a data que a IA inventa ou lê errado ("2026-02-31", ano trocado).
+ */
+export function dataPlausivel(v: unknown, diasAntes = 400, diasDepois = 31): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [a, m, d] = v.split('-').map(Number);
+  const t = Date.UTC(a, m - 1, d);
+  if (new Date(t).getUTCDate() !== d || new Date(t).getUTCMonth() !== m - 1) return false;
+  const [ha, hm, hd] = hojeISO().split('-').map(Number);
+  const dias = (t - Date.UTC(ha, hm - 1, hd)) / 864e5;
+  return dias >= -diasAntes && dias <= diasDepois;
 }
 
 export function mesAtual(): { ano: number; mes: number } {

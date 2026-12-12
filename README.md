@@ -1,8 +1,8 @@
 # Financeiro — controle financeiro familiar
 
-App de finanças pessoais/familiares: transações, cartões de crédito, categorias, contas agendadas, receitas recorrentes, importação de extrato CSV, controle de compras de supermercado (com leitura de cupom fiscal por IA) e um assistente de chat. Login único, pensado para uma família usar o próprio Supabase — não é um serviço multiusuário compartilhado entre famílias diferentes.
+App de finanças pessoais/familiares: transações, cartões de crédito, categorias, contas agendadas, receitas recorrentes, importação de extrato CSV e OFX, orçamento, objetivos e controle de compras de supermercado. A inteligência artificial é opcional (veja [Inteligência artificial: opcional](#inteligência-artificial-opcional)). Login único, pensado para uma família usar o próprio Supabase — não é um serviço multiusuário compartilhado entre famílias diferentes.
 
-**Stack**: Next.js 14 (App Router) + Supabase (Postgres + Auth) + IA (OpenRouter/Gemini/Anthropic, configurável).
+**Stack**: Next.js 14 (App Router) + Supabase (Postgres + Auth) + IA opcional (OpenRouter/Gemini/Anthropic, configurável, ou o Claude/ChatGPT da pessoa por conector).
 
 > **Gratuito, e vai continuar sendo.** Você roda no seu próprio Supabase e na sua própria conta da Vercel — seus dados financeiros ficam com você, e ninguém mais tem acesso a eles.
 
@@ -15,71 +15,89 @@ Cada família deve ter seu **próprio projeto Supabase**. O app foi feito para u
 ### 1. Criar o banco de dados (Supabase)
 
 1. Crie uma conta/projeto em [supabase.com](https://supabase.com) (tem plano gratuito).
-2. Abra **SQL Editor** no painel do projeto, cole todo o conteúdo de [`schema.sql`](./schema.sql) e execute. Isso monta o banco inteiro — tabelas e regras de segurança. Rodar de novo por engano não estraga nada.
+2. Guarde a **senha do banco** que você definiu ao criar o projeto: ela entra no passo 2. O próprio app monta as tabelas na primeira publicação. Se preferir fazer à mão, abra **SQL Editor**, cole todo o [`schema.sql`](./schema.sql) e execute; rodar de novo não estraga nada.
 3. Em **Authentication > Users > Add user**, crie o(s) usuário(s) que vão logar no app (email + senha). Não existe tela de cadastro no app — é intencional, para não expor um formulário de criação de conta publicamente.
+4. **Obrigatório:** em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**. Sem tela de cadastro não basta: a API do Supabase aceita cadastro direto com a chave pública (que vai no JavaScript do site), e qualquer conta criada assim enxerga e pode apagar todos os dados.
 
 ### 2. Publicar o app (Vercel)
 
-1. Faça sua cópia deste repositório (botão **Use this template**, ou um fork).
+1. Faça um **fork** deste repositório (botão **Fork**, no topo da página). Fork, e não template: é o fork que deixa atualizar o app com um clique depois.
 2. Em [vercel.com](https://vercel.com), **Add New > Project** e importe essa sua cópia.
-3. Ainda na tela de importação, abra **Environment Variables** e cadastre estas **três** (os valores estão no Supabase, em **Settings > API**):
+3. Ainda na tela de importação, abra **Environment Variables** e cadastre estas **quatro**:
 
-   | Variável | Onde achar |
+   | Variável | Onde achar no Supabase |
    | --- | --- |
    | `NEXT_PUBLIC_SUPABASE_URL` | Settings > API > Project URL |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Settings > API > anon public |
    | `SUPABASE_SERVICE_ROLE_KEY` | Settings > API > service_role |
+   | `SUPABASE_DB_URL` | Botão **Connect**, no topo do painel > **Session pooler**. Copie o endereço e troque `[YOUR-PASSWORD]` pela senha do banco |
+
+   A `SUPABASE_DB_URL` é o que monta e atualiza o banco sozinho a cada publicação. Use o endereço do **Session pooler**: o de conexão direta não funciona a partir da Vercel.
 
    > A `service_role` ignora as regras de segurança do banco. Nunca coloque `NEXT_PUBLIC_` na frente dela e nunca publique esse valor em lugar nenhum.
 
-4. **Deploy**. Ao terminar, acesse a URL que a Vercel gerou e entre com o usuário do passo 1.
+4. **Deploy**. A primeira publicação já cria o banco inteiro. Ao terminar, acesse a URL que a Vercel gerou e entre com o usuário do passo 1.
+5. **Links e códigos por e-mail.** No Supabase, em **Authentication > URL Configuration**, troque o **Site URL** pela URL do app e, em **Redirect URLs**, adicione `https://SEU-APP.vercel.app/**`. Sem isso, o link de "Esqueci minha senha" não volta para o app.
+6. **Código por e-mail no login.** Em **Authentication > Emails > Templates > Magic Link**, troque o texto do e-mail por algo como `Seu código para entrar no Financeiro: {{ .Token }}`. Sem o `{{ .Token }}`, o e-mail traz só um link, que no iPhone abre no Safari em vez do app instalado.
+7. **Envio de e-mail (só em alguns casos).** O envio gratuito padrão do Supabase só entrega para os e-mails da equipe do projeto no Supabase. Se você entra no app com o mesmo e-mail da sua conta Supabase, pule este passo. Se o login usa outro e-mail, ou se cada pessoa da família tem o seu, configure o envio pelo seu Gmail, de graça:
+    1. Na sua conta Google, ative a verificação em duas etapas e crie uma **senha de app** em [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+    2. No Supabase, em **Authentication > Emails > SMTP Settings**, ative o SMTP próprio e preencha: host `smtp.gmail.com`, porta `587`, usuário = seu Gmail, senha = a senha de app, remetente = seu Gmail.
 
 Só isso. **Todo o resto é configurado dentro do app**, sem mexer em código nem em variável de ambiente.
 
 ### 3. Primeiro uso
 
-O `schema.sql` cria só a estrutura, sem nenhum dado de exemplo. Entre em **Configurações** e cadastre:
+O `schema.sql` cria só a estrutura, sem nenhum dado de exemplo. Na primeira vez que você entra, o app abre um guia curto que passa por quem usa o app, a cor, as contas e cartões, as categorias, a IA e os lembretes, e termina no primeiro extrato. Todo passo pode ser pulado. Depois, tudo fica em **Configurações**:
 
 - **Cartões & contas** — seus métodos de pagamento
-- **Categorias & metas** — para onde vai o dinheiro
+- **Categorias & orçamento** — para onde vai o dinheiro e quanto pode ir
 - **Membros da família** (aba Personalização) — os nomes do seletor "quem lançou"
-- **Inteligência (IA)** — sua chave da IA, se quiser categorização automática, chat e leitura de cupom fiscal por foto ([openrouter.ai](https://openrouter.ai/keys) tem modelos gratuitos)
+- **Inteligência (IA)** — opcional: sua chave de IA, para as funções de IA dentro do app (veja [Inteligência artificial: opcional](#inteligência-artificial-opcional))
 - **Personalização** — nome do sistema e logo, opcional
 - **Contas internas** — opcional, evita que transferência entre suas próprias contas conte como receita
 
+## Inteligência artificial: opcional
+
+O app funciona inteiro sem IA. Ela só acrescenta facilidades, e há dois jeitos de usá-la. Dá para usar um, os dois ou nenhum.
+
+**Sem IA nenhuma:** lançar à mão, importar extrato CSV ou OFX, cartões e faturas, contas a pagar com lembretes, orçamento, objetivos, saldo das contas e compras de supermercado digitadas. Na importação e ao lançar, o app ainda sugere a categoria pelo seu próprio histórico: o que você já classificou duas vezes do mesmo jeito ele repete sozinho.
+
+**Chave de IA no app** (Configurações > Inteligência; [openrouter.ai](https://openrouter.ai/keys) tem modelos gratuitos). Liga as funções de IA dentro do Financeiro:
+
+- sugestão de categoria para descrições novas;
+- leitura de foto de comprovante, de cupom fiscal e de print de extrato;
+- chat dentro do app, análise do mês no painel e busca por frase;
+- sugestão de orçamento e de prioridade das categorias;
+- aviso de possível lançamento duplicado na importação.
+
+**Seu Claude ou ChatGPT como conector** (veja [Usar pelo Claude ou pelo ChatGPT](#usar-pelo-claude-ou-pelo-chatgpt-conector)). Não gasta chave no app: você conversa no app da IA, com o seu plano, e ela consulta e lança no Financeiro. Por ali também dá para mandar a foto de um comprovante e pedir para lançar. O que acontece dentro da tela do Financeiro, como as funções da lista acima, continua precisando da chave.
+
 ## Atualizar para uma versão mais nova
 
-Sua cópia é independente: ela **não** recebe as novidades sozinha. Quando quiser atualizar, você faz — e nada dos seus dados se perde no caminho.
+Atualizar é um clique, e nada dos seus dados se perde no caminho.
 
 > **Seus dados estão no Supabase, não no código.** Transações, categorias, contas — tudo vive no seu banco. O código é descartável: dá para trocar por inteiro que seu histórico continua lá.
 
-### 1. Traga o código novo
+1. No GitHub, abra a sua cópia (o fork) e clique em **Sync fork → Update branch**.
+2. Pronto. A Vercel publica a versão nova sozinha e, com a `SUPABASE_DB_URL` cadastrada, atualiza o banco junto.
 
-**Se você não mexe em código** (o caminho mais simples): crie uma cópia nova a partir do template, com **Use this template**. Depois, na Vercel, aponte seu projeto para essa cópia em **Settings → Git**, ou crie um projeto novo com as mesmas 3 variáveis.
+Se a atualização do banco falhar, a publicação para e **a versão anterior continua no ar**, sem nada alterado no banco. O motivo aparece na Vercel, em **Deployments**, no registro da publicação.
 
-**Se você já editou o código** e quer manter suas mudanças, no terminal:
+**Sem a `SUPABASE_DB_URL`:** depois do Sync fork, abra o **SQL Editor** do Supabase, cole o [`schema.sql`](./schema.sql) atualizado e execute. Ele cria o que falta e não apaga nada que já existe. Pular esse passo faz o app novo procurar campos que o banco ainda não tem.
+
+**Instalou com o botão "Use this template"** (instruções antigas)? Sua cópia não tem o botão Sync fork. Faça um fork agora e, na Vercel, aponte o projeto para ele em **Settings → Git**: as variáveis e os dados continuam os mesmos. Se você editou o código e quer manter as mudanças, traga a versão nova pelo terminal:
 
 ```bash
-git remote add template https://github.com/mecainteligencia/meca-finance.git
-git fetch template
-git merge template/main --allow-unrelated-histories
+git remote add original https://github.com/mecainteligencia/meca-finance.git
+git fetch original
+git merge original/main --allow-unrelated-histories
 ```
-
-Pode haver conflito nos arquivos que você alterou — resolva e faça o commit.
-
-### 2. Rode o `schema.sql` de novo
-
-No **SQL Editor** do seu Supabase, cole o [`schema.sql`](./schema.sql) atualizado e execute. Ele é feito para ser rodado quantas vezes for preciso: cria o que falta, ajusta o que mudou, e **não apaga nem sobrescreve nada** que já existe.
-
-Esse passo é o que traz tabelas e colunas novas. Pular ele faz o app novo tentar usar campos que seu banco ainda não tem.
-
-### 3. Publique
-
-Se a Vercel não publicou sozinha depois do passo 1, force em **Deployments → ··· → Redeploy**.
 
 ### Como saber quando sai novidade
 
-No topo desta página, clique em **Watch → Custom → Releases**. O GitHub te avisa por email a cada versão publicada, sem encher a caixa com cada commit.
+O próprio app avisa: quando sai uma versão nova, aparece uma faixa no topo com o link para este passo a passo. Se o seu banco ficar para trás, a faixa pede para rodar o `schema.sql` de novo.
+
+Se preferir também por e-mail, no topo desta página clique em **Watch → Custom → Releases**.
 
 ## Configurações avançadas (opcionais)
 
@@ -87,13 +105,14 @@ Nada aqui é necessário para usar o app no dia a dia.
 
 ### Referência: todas as variáveis de ambiente
 
-A regra é simples: **na Vercel vai só o que não dá para configurar dentro do app.** São **três**, e são as mesmas do passo 2:
+A regra é simples: **na Vercel vai só o que não dá para configurar dentro do app.** São as quatro do passo 2:
 
 | Variável | Precisa? |
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | **Sim** |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **Sim** |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Sim** |
+| `SUPABASE_DB_URL` | Recomendada. Sem ela, o `schema.sql` é rodado à mão a cada atualização |
 
 **Tudo o mais é configurado nas telas do app**, salvo no banco: chave e modelos de IA, membros da família, contas internas, nome do sistema, logo e as chaves de notificação. Não procure variável de ambiente para isso.
 
@@ -121,7 +140,7 @@ Só faz sentido se você quiser **modificar o código**. Para apenas usar o sist
 
 ```bash
 npm install
-cp .env.local.example .env.local   # preencha as 3 variáveis do passo 2
+cp .env.local.example .env.local   # preencha as 3 primeiras variáveis do passo 2
 npm run dev
 ```
 
@@ -137,35 +156,50 @@ Nesse caso, atenção: passa a ser **tudo ou nada**. Existindo `AI_API_KEY` no a
 
 ### Lembretes de conta a vencer
 
-Depois de ativar as notificações, falta agendar quem vai disparar o lembrete no horário certo.
+Não precisa configurar nada. O `schema.sql` já cria um agendamento no próprio Supabase que chama o app a cada minuto, de graça. O app só envia depois do horário escolhido em **Configurações → Notificações**, no máximo um lembrete por dia de cada tipo.
 
-O `vercel.json` já traz um agendamento diário. O problema é que, no plano gratuito, a Vercel roda no máximo **uma vez por dia**, num horário fixo (09:00 de Brasília). Como o app só envia depois do horário que você escolheu em **Configurações → Notificações**, escolher um horário mais tarde faz a única execução do dia acontecer cedo demais — e o lembrete nunca sai.
+O endereço que o agendamento chama é gravado pelo próprio app na primeira vez que alguém o abre. Ele aparece em **Configurações → Notificações**, com um botão para corrigir se você trocar de domínio.
 
-Para o horário escolhido valer de verdade, o Supabase pode chamar o app de minuto em minuto, de graça. Ele envia no máximo um lembrete por dia de cada tipo, então chamar com frequência não gera notificação repetida.
+Essas chamadas também mantêm o projeto ativo: o Supabase gratuito pausa projetos que ficam uma semana sem uso.
 
-No painel do Supabase, em **SQL Editor**, troque `SEU-APP` pelo endereço do seu site e execute:
+Na primeira semana depois da instalação, o app mostra no topo um convite para ativar os lembretes em cada aparelho que ainda não ativou.
 
-```sql
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
+### Usar pelo Claude ou pelo ChatGPT (conector)
 
-select cron.schedule(
-  'notif-payments-tick',
-  '* * * * *',
-  $$
-  select net.http_post(
-    url     := 'https://SEU-APP.vercel.app/api/notifications/run',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'Authorization', 'Bearer ' || (select valor from configuracoes where chave = 'cron_secret')
-    ),
-    body    := '{}'::jsonb
-  );
-  $$
-);
-```
+O Financeiro pode virar um conector dentro do Claude, do ChatGPT ou de outra IA que aceite conectores MCP. Depois de ligado, você escreve no app da IA coisas como "lança 45 reais de farmácia no Nubank" ou "quanto gastei com mercado este mês?", e ela consulta e lança no Financeiro usando o seu plano dela. O app não gasta chave de IA nenhuma com isso.
 
-O segredo não aparece em lugar nenhum: o próprio agendamento lê do banco na hora de chamar. Se preferir um serviço externo (cron-job.org, por exemplo), funciona igual — mas aí você precisa copiar o segredo, que está na tabela `configuracoes`, na linha `cron_secret`.
+O que a IA consegue fazer: ver contas, categorias e membros; ver o resumo de um mês; listar transações; ver as contas a pagar; e lançar um gasto ou uma receita. Ela não apaga nem edita nada.
+
+**Uma vez, no Supabase** (**Authentication > OAuth Server**):
+
+1. Ligue o servidor OAuth (**Enable the Supabase OAuth Server**).
+2. Em **Site URL**, confira o endereço do seu app (ex.: `https://seu-app.vercel.app`).
+3. Em **Authorization Path**, escreva `/oauth/consent`.
+4. Ligue **Allow Dynamic OAuth Apps** e confirme o aviso. É o que deixa o Claude e o ChatGPT se cadastrarem sozinhos. Ninguém entra só por isso: cada conexão passa pelo seu login e por uma tela em que você aperta **Permitir** e vê para qual site o acesso vai.
+
+**Em cada IA**, adicione um conector personalizado com o endereço `https://seu-app.vercel.app/api/mcp`:
+
+- **Claude:** Configurações > Conectores > Adicionar conector personalizado.
+- **ChatGPT:** Configurações > Apps e Conectores (pode ser preciso ligar o Modo desenvolvedor em Configurações avançadas).
+
+A IA abre a tela de login do Financeiro e depois a de autorização. Confira se o endereço mostrado é o da IA (claude.ai, chatgpt.com) e aperte **Permitir**.
+
+O que a IA pode fazer pelo conector é limitado pelo próprio banco, não só pelas ferramentas:
+
+- Ela lê contas, categorias, lançamentos e contas a pagar.
+- Ela lança transações.
+- Ela pode desfazer o que ela mesma lançou nas últimas 24 horas.
+- Ela não altera nem apaga mais nada, e não lê as chaves guardadas nas Configurações.
+
+Antes de lançar, a ferramenta recusa e devolve à IA para perguntar a você quando:
+
+- o valor passa de R$ 50.000;
+- a data não existe ou cai a mais de 400 dias atrás ou a mais de 31 dias à frente;
+- já existe um lançamento parecido (mesmo valor, nome parecido, até 3 dias de diferença).
+
+Os planos que aceitam conectores próprios mudam com frequência. Em dezembro de 2026, o Claude aceitava no plano gratuito (um conector) e nos pagos. No ChatGPT, alguns planos individuais só deixavam o conector ler, sem lançar. Confira na ajuda de cada serviço.
+
+Para desligar uma IA, remova o conector nela. A autorização também pode ser revogada no Supabase, em **Authentication > OAuth Apps**.
 
 ## Perguntas frequentes
 
@@ -188,6 +222,28 @@ Mudam. O que você definir em **Configurações > Personalização** vale igual 
 Sem logo enviado, o ícone cai no arquivo [`public/icons/icon-512x512.png`](./public/icons/) — esse sim se troca manualmente, se quiser outro padrão.
 
 > O celular costuma guardar em cache o ícone e o nome de um app já instalado. Se você trocar depois de instalar, pode precisar desinstalar e instalar de novo para ver a mudança.
+
+### Preciso configurar o envio de e-mail (SMTP)?
+
+Só se alguém entrar no app com um e-mail que não é o da conta Supabase. O e-mail é usado em duas coisas: o "Esqueci minha senha" e o "Entrar com código por e-mail". O envio padrão do Supabase só entrega para quem faz parte da equipe do projeto, e poucos e-mails por hora.
+
+- Você entra com o mesmo e-mail da conta Supabase: não precisa configurar nada.
+- O login usa outro e-mail, ou a família tem um login por pessoa: configure o Gmail (passo 7 da instalação). Outra saída é convidar esses e-mails para a equipe do projeto no Supabase.
+
+A senha continua funcionando sem e-mail nenhum. O código por e-mail é uma opção a mais, não substitui a senha.
+
+### Perdi o celular com o código da verificação em duas etapas. Como entro?
+
+Quem ativou a verificação em **Configurações > Segurança** precisa do código do app autenticador para entrar, e nem o link de "Esqueci minha senha" dispensa o código. Se o celular se perdeu, desligue a verificação pelo Supabase: abra **SQL Editor**, troque o e-mail abaixo pelo do login e rode:
+
+```sql
+delete from auth.mfa_factors
+where user_id = (select id from auth.users where email = 'seu@email.com');
+```
+
+Depois disso, só a senha basta. Entre e ative de novo com o celular novo.
+
+> Para não depender disso: se o casal divide um login, escaneiem o código QR nos dois celulares na hora de ativar.
 
 ## Licença
 

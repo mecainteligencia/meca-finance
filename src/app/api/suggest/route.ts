@@ -90,15 +90,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Descrição obrigatória' }, { status: 400 });
     }
 
-    const { apiKey, baseUrl, model } = await getAIConfig();
-
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: 'Chave de IA não configurada. Vá em Configurações e cadastre sua API key.' },
-        { status: 503 }
-      );
-    }
-
     const listaCategorias = categorias as { id: string; nome: string }[];
     const catList = listaCategorias.map(c => `${c.id}|${c.nome}`).join('\n');
 
@@ -118,7 +109,9 @@ export async function POST(req: NextRequest) {
       else pendentes.push({ i, descricao: d });
     });
 
-    if (pendentes.length === 0) {
+    // Sem chave de IA (ela é opcional), fica só o que o histórico resolveu.
+    const { apiKey, baseUrl, model } = await getAIConfig();
+    if (pendentes.length === 0 || !apiKey) {
       return NextResponse.json({ sugestoes: resolvidas });
     }
 
@@ -194,7 +187,14 @@ Retorne APENAS um array JSON sem markdown, onde cada objeto tem "i" (índice da 
       ? parsed
       : [{ i: pendentes[0].i, categoria_id: (parsed as Record<string, unknown>).categoria_id }];
 
-    return NextResponse.json({ sugestoes: [...resolvidas, ...daIA] });
+    // Só ids de categoria que existem e índices que foram perguntados: o resto é invenção.
+    const idsValidos = new Set(listaCategorias.map(c => c.id));
+    const indicesPedidos = new Set(pendentes.map(p => p.i));
+    const confiaveis = (daIA as { i?: unknown; categoria_id?: unknown }[]).filter(s =>
+      s && indicesPedidos.has(Number(s.i)) && idsValidos.has(String(s.categoria_id)))
+      .map(s => ({ i: Number(s.i), categoria_id: String(s.categoria_id) }));
+
+    return NextResponse.json({ sugestoes: [...resolvidas, ...confiaveis] });
   } catch (err) {
     console.error('[suggest] Erro interno:', err);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });

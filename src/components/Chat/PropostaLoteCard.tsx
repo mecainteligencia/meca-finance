@@ -15,7 +15,7 @@ interface Props {
 }
 
 const labelSelect = 'text-[11px] font-semibold text-zinc-500 dark:text-[#888] uppercase tracking-wide';
-const selectCls = 'w-full text-sm px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181B] dark:text-white outline-none focus:border-[#B5ED7A]/50';
+const selectCls = 'w-full text-sm px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181B] dark:text-white outline-none focus:border-primary/50';
 
 export default function PropostaLoteCard({ lote, metodos, membros, salvando, onConfirm, onCancel }: Props) {
   const [itens, setItens] = useState<ItemLote[]>(lote.itens);
@@ -34,7 +34,7 @@ export default function PropostaLoteCard({ lote, metodos, membros, salvando, onC
     <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#1F2123] overflow-hidden">
       {/* Cabeçalho */}
       <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-100 dark:border-white/5">
-        <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#B5ED7A]/10 text-[#B5ED7A]">
+        <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary">
           <Layers size={16} />
         </span>
         <div className="flex-1">
@@ -59,8 +59,8 @@ export default function PropostaLoteCard({ lote, metodos, membros, salvando, onC
               <button key={m} type="button" onClick={() => setCriadoPor(m)}
                 className={`px-3 py-1.5 rounded-xl text-sm border transition-colors ${
                   criadoPor === m
-                    ? 'border-[#B5ED7A] bg-[#B5ED7A]/10 text-zinc-900 dark:text-white font-medium'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-[#888] hover:border-[#B5ED7A]/40'
+                    ? 'border-primary bg-primary/10 text-zinc-900 dark:text-white font-medium'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-[#888] hover:border-primary/40'
                 }`}>
                 {m}
               </button>
@@ -98,7 +98,7 @@ export default function PropostaLoteCard({ lote, metodos, membros, salvando, onC
           onClick={() => onConfirm(itens, metodoId, criadoPor)}
           disabled={faltando || salvando}
           className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-semibold text-[#131316] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          style={{ background: '#B5ED7A' }}
+          style={{ background: 'rgb(var(--cor-primaria))' }}
         >
           {salvando ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
           Importar {ativos.length > 0 ? ativos.length : ''}

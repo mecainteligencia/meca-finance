@@ -2,12 +2,12 @@
 
 import { useState, useEffect, Fragment } from 'react';
 import { Plus, Pencil, Trash2, Check, X, Loader2, Sparkles } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api-fetch';
 import { formatarMoeda } from '@/lib/dateUtils';
 import { useMostrarEmojis } from '@/lib/emojis';
 import { PRIORIDADES, type Categoria, type TipoCusto, type Prioridade, type MetodoPagamento } from '@/types';
-import { confirmar } from '@/components/ui/confirmar';
+import { confirmar, falhou } from '@/components/ui/confirmar';
 import SeletorCor from '@/components/ui/SeletorCor';
 
 interface SugestaoPrioridade {
@@ -60,7 +60,8 @@ export default function CategoriasManager({ initialEditId }: Props) {
     setCarregando(true);
     const [{ data: cats }, { data: trans }, { data: mets }] = await Promise.all([
       supabase.from('categorias').select('*').order('tipo_custo').order('nome'),
-      supabase.from('transacoes').select('categoria_id'),
+      // Paginado: acima de 1000 transações a contagem vinha cortada e o aviso de exclusão mentia.
+      buscarTudo<{ categoria_id: string | null }>((de, ate) => supabase.from('transacoes').select('categoria_id').order('id').range(de, ate)),
       supabase.from('metodos_pagamento').select('*').order('tipo').order('nome'),
     ]);
     const lista = (cats ?? []) as Categoria[];
@@ -139,9 +140,11 @@ export default function CategoriasManager({ initialEditId }: Props) {
       valor_previsto: form.valor_previsto ? parseFloat(form.valor_previsto.replace(',', '.')) : 0,
       metodo_pagamento_id: form.metodo_pagamento_id || null,
     };
-    if (editando === 'novo') await supabase.from('categorias').insert(payload);
-    else if (editando) await supabase.from('categorias').update(payload).eq('id', editando);
+    const erro = await falhou(editando === 'novo'
+      ? await supabase.from('categorias').insert(payload)
+      : await supabase.from('categorias').update(payload).eq('id', editando!));
     setSalvando(false);
+    if (erro) return;
     cancelar();
     carregar();
   }
@@ -152,7 +155,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
       ? `"${c.nome}" tem ${uso} transação(ões). Elas NÃO serão apagadas, mas ficarão sem categoria. Continuar?`
       : `Excluir a categoria "${c.nome}"?`;
     if (!await confirmar(aviso)) return;
-    await supabase.from('categorias').delete().eq('id', c.id);
+    await falhou(await supabase.from('categorias').delete().eq('id', c.id), 'excluir');
     carregar();
   }
 
@@ -161,7 +164,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
   // fazendo o input perder o foco depois de cada dígito.
   function renderForm() {
     return (
-      <div className="col-span-full card p-4 border border-[#B5ED7A]/20 dark:bg-[#B5ED7A]/5 space-y-4">
+      <div className="col-span-full card p-4 border border-primary/20 dark:bg-primary/5 space-y-4">
         <div className="flex gap-3">
           <div className="flex-1">
             <label className="label">Nome</label>
@@ -189,7 +192,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
                 className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-all ${
                   form.prioridade === p.id ? 'border-transparent' : 'border-zinc-300 text-zinc-500 hover:text-zinc-700'
                 }`}
-                style={form.prioridade === p.id ? { backgroundColor: p.bg, color: p.cor, borderColor: `${p.cor}40` } : {}}>
+                style={form.prioridade === p.id ? { backgroundColor: p.bg, color: p.cor, borderColor: p.borda } : {}}>
                 {p.label}
               </button>
             ))}
@@ -203,13 +206,13 @@ export default function CategoriasManager({ initialEditId }: Props) {
             </div>
           )}
           {sugestaoP && !buscandoP && (
-            <div className="flex items-center justify-between mt-1.5 px-3 py-2 rounded-xl bg-[#B5ED7A]/5 border border-[#B5ED7A]/20 text-xs dark:text-[#B8B8B8]">
-              <div className="flex items-center gap-1.5 text-[#B5ED7A]">
+            <div className="flex items-center justify-between mt-1.5 px-3 py-2 rounded-xl bg-primary/5 border border-primary/20 text-xs dark:text-[#B8B8B8]">
+              <div className="flex items-center gap-1.5 text-primary">
                 <Sparkles size={11} />
                 <span><b>IA sugere:</b> {PRIORIDADES.find(p => p.id === sugestaoP.prioridade)?.label} — {sugestaoP.raciocinio}</span>
               </div>
               <button type="button" onClick={() => { setForm(f => ({ ...f, prioridade: sugestaoP.prioridade })); setSugestaoP(null); }}
-                className="ml-2 shrink-0 text-[#B5ED7A] font-semibold hover:text-[#c5f58a] underline">
+                className="ml-2 shrink-0 text-primary font-semibold hover:text-primary-hover underline">
                 Usar
               </button>
             </div>
@@ -234,12 +237,12 @@ export default function CategoriasManager({ initialEditId }: Props) {
           </div>
           <div className="flex flex-wrap gap-1">
             <button type="button" onClick={() => setForm(f => ({ ...f, icone: '' }))}
-              className={`h-8 px-2 rounded-lg text-xs text-zinc-500 dark:text-[#888] hover:bg-zinc-300 dark:hover:bg-white/10 ${!form.icone ? 'bg-zinc-300 dark:bg-white/10 ring-1 ring-[#B5ED7A]' : ''}`}>
+              className={`h-8 px-2 rounded-lg text-xs text-zinc-500 dark:text-[#888] hover:bg-zinc-300 dark:hover:bg-white/10 ${!form.icone ? 'bg-zinc-300 dark:bg-white/10 ring-1 ring-primary' : ''}`}>
               Sem ícone
             </button>
             {EMOJIS.map(e => (
               <button key={e} type="button" onClick={() => setForm(f => ({ ...f, icone: e }))}
-                className={`w-8 h-8 rounded-lg text-lg hover:bg-zinc-300 dark:hover:bg-white/10 ${form.icone === e ? 'bg-zinc-300 dark:bg-white/10 ring-1 ring-[#B5ED7A]' : ''}`}>
+                className={`w-8 h-8 rounded-lg text-lg hover:bg-zinc-300 dark:hover:bg-white/10 ${form.icone === e ? 'bg-zinc-300 dark:bg-white/10 ring-1 ring-primary' : ''}`}>
                 {e}
               </button>
             ))}
@@ -286,15 +289,15 @@ export default function CategoriasManager({ initialEditId }: Props) {
 
         {/* Meta — vale para fixo e variável */}
         <div>
-        <label className="label">Meta de gasto mensal (opcional)</label>
+        <label className="label">Orçamento mensal (opcional)</label>
         <div className="flex gap-2">
           <input type="number" step="0.01" min="0" className="input flex-1" value={form.limite_orcamento}
             onChange={e => setForm(f => ({ ...f, limite_orcamento: e.target.value }))}
-            placeholder="Ex: 800,00 — deixe vazio para não definir meta" />
+            placeholder="Ex: 800,00 — deixe vazio para não definir orçamento" />
           {editando && editando !== 'novo' && (
             <button type="button" onClick={buscarSugestaoMeta} disabled={buscandoMeta}
               className="btn-ghost border border-zinc-300 flex items-center gap-1.5 px-3 py-2 text-xs whitespace-nowrap">
-              {buscandoMeta ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="text-[#B5ED7A]" />}
+              {buscandoMeta ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="text-primary" />}
               Sugerir valor
             </button>
           )}
@@ -303,18 +306,18 @@ export default function CategoriasManager({ initialEditId }: Props) {
 
         {/* Sugestão de meta por IA */}
         {sugestaoMeta && !buscandoMeta && (
-          <div className="mt-2 px-3 py-2.5 rounded-xl bg-[#B5ED7A]/5 border border-[#B5ED7A]/20 text-xs space-y-1">
-            <div className="flex items-center gap-1.5 text-[#B5ED7A] font-medium">
+          <div className="mt-2 px-3 py-2.5 rounded-xl bg-primary/5 border border-primary/20 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 text-primary font-medium">
               <Sparkles size={11} />
               Sugestão da IA
             </div>
             <p className="text-zinc-600 dark:text-[#B8B8B8]">
               Média dos últimos 3 meses: <b>{formatarMoeda(sugestaoMeta.media_historico)}</b>
-              {' · '}Sugestão de meta: <b className="text-[#B5ED7A]">{formatarMoeda(sugestaoMeta.valor_sugerido)}</b>
+              {' · '}Orçamento sugerido: <b className="text-primary">{formatarMoeda(sugestaoMeta.valor_sugerido)}</b>
             </p>
             <p className="text-zinc-500 dark:text-[#888] italic">{sugestaoMeta.raciocinio}</p>
             <button type="button" onClick={() => { setForm(f => ({ ...f, limite_orcamento: sugestaoMeta.valor_sugerido.toFixed(2) })); setSugestaoMeta(null); }}
-              className="text-[#B5ED7A] font-semibold hover:text-[#c5f58a] underline mt-0.5">
+              className="text-primary font-semibold hover:text-primary-hover underline mt-0.5">
               Usar este valor
             </button>
           </div>
@@ -358,7 +361,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
           </div>
           <p className="text-xs text-zinc-500 dark:text-[#B8B8B8]">
             {c.tipo_custo === 'fixo' ? 'Fixo' : 'Variável'}
-            {c.limite_orcamento > 0 && ` · Meta ${formatarMoeda(c.limite_orcamento)}`}
+            {c.limite_orcamento > 0 && ` · Orçamento ${formatarMoeda(c.limite_orcamento)}`}
             {c.metodo_pagamento_id && (() => {
               const m = metodos.find(x => x.id === c.metodo_pagamento_id);
               return m ? ` · ${m.nome}` : null;
@@ -367,7 +370,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
             {uso > 0 && ` · ${uso} transação(ões)`}
           </p>
         </div>
-        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex gap-1 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
           <button onClick={() => abrirEdicao(c)} className="p-2 rounded-lg hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white">
             <Pencil size={14} />
           </button>
@@ -380,7 +383,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
   }
 
   if (carregando) {
-    return <div className="h-40 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+    return <div className="h-40 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" /></div>;
   }
 
   const fixas = categorias.filter(c => c.tipo_custo === 'fixo');
@@ -389,7 +392,7 @@ export default function CategoriasManager({ initialEditId }: Props) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-zinc-600">Categorias de gastos e suas metas</p>
+        <p className="text-sm text-zinc-600">Categorias de gastos e seus orçamentos</p>
         {editando !== 'novo' && (
           <button onClick={abrirNovo} className="btn-primary flex items-center gap-2 py-2">
             <Plus size={15} /> Adicionar

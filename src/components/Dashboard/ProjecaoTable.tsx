@@ -1,8 +1,9 @@
 'use client';
 
+import { valoresOcultos, MASCARA } from '@/lib/valores-ocultos';
 import { useState, useEffect, useCallback } from 'react';
 import { Loader2, TrendingUp, Pencil, Check, HelpCircle, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import {
   montarProjecao, mediaMensal, somarMeses, chaveMes,
   type DadosProjecao, type ContaProjecao, type RecorrenteProjecao,
@@ -19,7 +20,7 @@ function Explicacao({ titulo, acao, children }: {
       <p className="font-semibold text-zinc-800 dark:text-zinc-200">{titulo}</p>
       <p className="text-zinc-500 dark:text-[#B8B8B8] mt-0.5 leading-relaxed">{children}</p>
       {acao && (
-        <p className="flex items-start gap-1.5 mt-1.5 text-[#5a7d2a] dark:text-[#B5ED7A]">
+        <p className="flex items-start gap-1.5 mt-1.5 text-[#5a7d2a] dark:text-primary">
           <ArrowRight size={12} className="mt-0.5 shrink-0" />
           <span>{acao}</span>
         </p>
@@ -29,7 +30,9 @@ function Explicacao({ titulo, acao, children }: {
 }
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nfBase = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Mesma máscara do formatarMoeda quando "Esconder valores" está ligado.
+const nf = { format: (v: number) => (valoresOcultos() ? MASCARA : nfBase.format(v)) };
 const MESES_PROJETADOS = 6;
 /** Base da média do gasto variável: meses fechados, sem contar o corrente. */
 const MESES_MEDIA = 3;
@@ -70,10 +73,13 @@ export default function ProjecaoTable() {
           .not('valor_previsto', 'is', null),
         supabase.from('metodos_pagamento').select('id, tipo'),
         supabase.from('transferencia_termos').select('termo'),
-        supabase.from('transacoes')
+        // Paginado: o banco devolve no máximo 1000 linhas por consulta.
+        buscarTudo((ini, fim) => supabase.from('transacoes')
           .select('valor, data_fatura, descricao, metodo_pagamento_id, categoria_id')
           .gte('data_fatura', de)
-          .lt('data_fatura', ateExclusivo),
+          .lt('data_fatura', ateExclusivo)
+          .order('id')
+          .range(ini, fim)),
       ]);
 
     const termosTransf = ((termos ?? []) as { termo: string }[]).map(t => t.termo);
@@ -165,13 +171,13 @@ export default function ProjecaoTable() {
   if (loading) {
     return (
       <div className="card p-5 h-40 flex items-center justify-center">
-        <Loader2 className="animate-spin" style={{ color: '#B5ED7A' }} />
+        <Loader2 className="animate-spin" style={{ color: 'rgb(var(--cor-primaria))' }} />
       </div>
     );
   }
 
   const fmt = (v: number) => (Math.abs(v) < 0.005 ? '—' : nf.format(v));
-  const BG = '#1F2123';
+  const BG = 'var(--tabela-resumo)';
 
   function Linha({ label, valores, cor, forte, sub, estimado }: {
     label: string; valores: number[]; cor?: string; forte?: boolean; sub?: boolean;
@@ -180,11 +186,11 @@ export default function ProjecaoTable() {
   }) {
     const pad = sub ? 'py-1.5' : 'py-2.5';
     return (
-      <tr className="border-b border-white/[0.04]" style={{ background: BG }}>
-        <td className={`sticky left-0 px-3 ${pad} ${sub ? 'pl-6' : ''} border-r border-white/5`} style={{ background: BG }}>
+      <tr className="border-b border-zinc-200 dark:border-white/[0.04]" style={{ background: BG }}>
+        <td className={`sticky left-0 px-3 ${pad} ${sub ? 'pl-6' : ''} border-r border-zinc-200 dark:border-white/5`} style={{ background: BG }}>
           <span className={sub
-            ? 'text-[11px] font-medium text-white/45'
-            : `text-sm ${forte ? 'font-bold text-white' : 'font-semibold text-white/80'}`}>
+            ? 'text-[11px] font-medium text-zinc-500 dark:text-white/45'
+            : `text-sm ${forte ? 'font-bold text-zinc-900 dark:text-white' : 'font-semibold text-zinc-700 dark:text-white/80'}`}>
             {label}
           </span>
         </td>
@@ -195,7 +201,7 @@ export default function ProjecaoTable() {
             }`}
             title={estimado?.[i] ? 'Estimado pela sua média — não há recorrente cadastrada neste mês' : undefined}
             style={{
-              color: cor ?? (v >= 0 ? '#B5ED7A' : '#fb7185'),
+              color: cor ?? (v >= 0 ? 'rgb(var(--cor-primaria))' : 'rgb(var(--cor-negativa))'),
               // Estimado fica mais fraco que registrado: dá para ver de relance
               // o que é compromisso e o que é expectativa.
               opacity: Math.abs(v) < 0.005 ? 0.3 : estimado?.[i] ? 0.55 : 1,
@@ -210,8 +216,8 @@ export default function ProjecaoTable() {
   return (
     <div className="card p-5 animate-fade-in">
       <div className="flex items-start gap-3 mb-4">
-        <span className="p-2 rounded-xl bg-[#B5ED7A]/10 shrink-0">
-          <TrendingUp size={16} className="text-[#B5ED7A]" />
+        <span className="p-2 rounded-xl bg-primary/10 shrink-0">
+          <TrendingUp size={16} className="text-primary" />
         </span>
         <div className="min-w-0">
           <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white">
@@ -223,34 +229,30 @@ export default function ProjecaoTable() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-white/5">
+      <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-white/5">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="bg-[#1F2123] border-b border-white/5">
-              <th className="sticky left-0 bg-[#1F2123] px-3 py-3 text-left text-xs font-bold
-                             text-[#B8B8B8] uppercase tracking-wider z-10 border-r border-white/5 min-w-[190px]">
+            <tr className="bg-zinc-50 dark:bg-[#1F2123] border-b border-zinc-200 dark:border-white/5">
+              <th className="sticky left-0 bg-zinc-50 dark:bg-[#1F2123] px-3 py-3 text-left text-xs font-bold
+                             text-zinc-600 dark:text-[#B8B8B8] uppercase tracking-wider z-10 border-r border-zinc-200 dark:border-white/5 min-w-[190px]">
                 Projeção
               </th>
               {projecao.map(m => (
                 <th key={`${m.ano}-${m.mes}`}
-                  className="px-3 py-3 text-center text-xs font-bold uppercase tracking-wider text-[#888] min-w-[80px]">
+                  className="px-3 py-3 text-center text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-[#888] min-w-[80px]">
                   {MESES[m.mes - 1]}
-                  {m.mes === 1 && <span className="text-[#555]"> {String(m.ano).slice(2)}</span>}
+                  {m.mes === 1 && <span className="text-zinc-400 dark:text-[#555]"> {String(m.ano).slice(2)}</span>}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.04]">
-            <Linha label="Receita prevista" cor="#34d399"
-              valores={projecao.map(m => m.receitaPrevista)}
-              estimado={projecao.map(m => m.receitaEstimada)} />
+          <tbody className="divide-y divide-zinc-200 dark:divide-white/[0.04]">
+            <>{Linha({ label: "Receita prevista", cor: "rgb(var(--cor-positiva))", valores: projecao.map(m => m.receitaPrevista), estimado: projecao.map(m => m.receitaEstimada) })}</>
             {/* Contas cadastradas e parcelas de cartão vão juntas: são a mesma
                 natureza — despesa com registro, valor e data já conhecidos. */}
-            <Linha label="Contas e parcelas" cor="#f87171"
-              valores={projecao.map(m => m.contasFixas + m.parcelasCartao)} />
-            <Linha label="Gastos do dia a dia" cor="#fbbf24"
-              valores={projecao.map(m => m.gastoVariavel)} />
-            <Linha label="Sobra prevista" valores={projecao.map(m => m.sobra)} forte />
+            <>{Linha({ label: "Contas e parcelas", cor: "rgb(var(--cor-gasto))", valores: projecao.map(m => m.contasFixas + m.parcelasCartao) })}</>
+            <>{Linha({ label: "Gastos do dia a dia", cor: "rgb(var(--cor-alerta))", valores: projecao.map(m => m.gastoVariavel) })}</>
+            <>{Linha({ label: "Sobra prevista", valores: projecao.map(m => m.sobra), forte: true })}</>
           </tbody>
         </table>
       </div>
@@ -307,14 +309,14 @@ export default function ProjecaoTable() {
               className="w-24 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181B]
                          px-2 py-1 text-xs text-zinc-900 dark:text-zinc-100 tabular-nums"
             />
-            <button onClick={salvarEstimativa} className="p-1 rounded-lg text-[#B5ED7A] hover:bg-[#B5ED7A]/10">
+            <button onClick={salvarEstimativa} className="p-1 rounded-lg text-primary hover:bg-primary/10">
               <Check size={13} />
             </button>
           </>
         ) : (
           <button
             onClick={() => { setRascunho(gastoVariavel.toFixed(2).replace('.', ',')); setEditando(true); }}
-            className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300 hover:text-[#B5ED7A] tabular-nums"
+            className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300 hover:text-primary tabular-nums"
           >
             R$ {nf.format(gastoVariavel)} <Pencil size={11} />
           </button>

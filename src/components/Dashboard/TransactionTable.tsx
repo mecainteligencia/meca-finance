@@ -75,7 +75,9 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
         }),
       });
       const data = await res.json();
-      if (!res.ok) setErroBusca(data.error ?? 'Não consegui interpretar a busca.');
+      // Sem chave de IA (503), a busca vira texto simples na descrição.
+      if (res.status === 503) setBuscaIA({ descricaoContem: pergunta });
+      else if (!res.ok) setErroBusca(data.error ?? 'Não consegui interpretar a busca.');
       else setBuscaIA(data.filtro as FiltroBusca);
     } catch {
       setErroBusca('Erro de conexão.');
@@ -203,7 +205,7 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
     return (
       <div className="space-y-2">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="h-14 bg-zinc-200 rounded-xl animate-pulse" />
+          <div key={i} className="h-14 bg-zinc-200 dark:bg-white/5 rounded-xl animate-pulse" />
         ))}
       </div>
     );
@@ -215,20 +217,20 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
       <div className="space-y-1.5">
         <div className="flex gap-2">
           <div className="relative flex-1">
-            <Sparkles size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#B5ED7A]" />
+            <Sparkles size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
             <input
               value={buscaTexto}
               onChange={e => setBuscaTexto(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') buscarComIA(); }}
               placeholder="Buscar neste mês: “restaurante no cartão acima de 100”"
-              className="w-full text-sm pl-8 pr-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 dark:bg-[#18181B] dark:text-white outline-none focus:border-[#B5ED7A]/50 transition-colors"
+              className="w-full text-sm pl-8 pr-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 dark:bg-[#18181B] dark:text-white outline-none focus:border-primary/50 transition-colors"
             />
           </div>
           <button
             onClick={buscarComIA}
             disabled={!buscaTexto.trim() || buscando}
             className="flex items-center justify-center w-9 rounded-xl text-[#131316] disabled:opacity-40 shrink-0"
-            style={{ background: '#B5ED7A' }}
+            style={{ background: 'rgb(var(--cor-primaria))' }}
           >
             {buscando ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
           </button>
@@ -326,7 +328,7 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
               : <>As <b className="text-zinc-700 dark:text-white tabular-nums">{moviveis.length}</b> despesas filtradas →</>}
           </span>
           {movendo
-            ? <Loader2 size={13} className="animate-spin text-[#B5ED7A]" />
+            ? <Loader2 size={13} className="animate-spin text-primary" />
             : (
               <Dropdown
                 value=""
@@ -345,7 +347,7 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
         <div className="text-center py-12 text-zinc-500">
           <p className="text-3xl mb-2">🔍</p>
           <p className="font-medium text-sm">Nenhuma transação com esse filtro</p>
-          <button onClick={limparFiltros} className="text-xs text-[#B5ED7A] mt-1 hover:underline">
+          <button onClick={limparFiltros} className="text-xs text-primary mt-1 hover:underline">
             Limpar filtros
           </button>
         </div>
@@ -354,12 +356,12 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
           <table className="w-full min-w-[640px]">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                <Th col="data" label="Data" />
-                <Th col="descricao" label="Descrição" />
-                <Th col="quem" label="Quem" className="hidden sm:table-cell" />
-                <Th col="categoria" label="Categoria" className="hidden md:table-cell" />
-                <Th col="pagamento" label="Pagamento" className="hidden lg:table-cell" />
-                <Th col="valor" label="Valor" className="text-right" right />
+                <>{Th({ col: "data", label: "Data" })}</>
+                <>{Th({ col: "descricao", label: "Descrição" })}</>
+                <>{Th({ col: "quem", label: "Quem", className: "hidden sm:table-cell" })}</>
+                <>{Th({ col: "categoria", label: "Categoria", className: "hidden md:table-cell" })}</>
+                <>{Th({ col: "pagamento", label: "Pagamento", className: "hidden lg:table-cell" })}</>
+                <>{Th({ col: "valor", label: "Valor", className: "text-right", right: true })}</>
                 <th className="pb-3 px-2 w-10"></th>
               </tr>
             </thead>
@@ -381,7 +383,7 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
                         {t.descricao}
                       </p>
                       {t.parcela_total && t.parcela_total > 1 && (
-                        <span className="text-[10px] text-[#B5ED7A] bg-[#B5ED7A]/10 px-1.5 rounded border border-[#B5ED7A]/20">
+                        <span className="text-[10px] text-primary bg-primary/10 px-1.5 rounded border border-primary/20">
                           {t.parcela_num}/{t.parcela_total}
                         </span>
                       )}
@@ -427,11 +429,11 @@ export default function TransactionTable({ transacoes, loading, onDelete, onEdit
                     </td>
 
                     <td className="py-3 px-2">
-                      <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-all">
+                      <div className="flex gap-0.5 lg:opacity-0 lg:group-hover:opacity-100 transition-all">
                         {onEdit && (
                           <button
                             onClick={() => onEdit(t)}
-                            className="p-1.5 rounded-lg hover:bg-[#B5ED7A]/15 text-zinc-400 dark:text-zinc-500 hover:text-[#B5ED7A] transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-primary/15 text-zinc-400 dark:text-zinc-500 hover:text-primary transition-colors"
                             title="Editar transação"
                           >
                             <Pencil size={13} />

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { buscarTudo } from '@/lib/supabase';
 import { extrairJson } from '@/lib/extrair-json';
-import { mesCompetencia } from '@/lib/dateUtils';
+import { mesCompetencia, hojeISO } from '@/lib/dateUtils';
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
@@ -19,26 +20,30 @@ export async function POST(req: NextRequest) {
     // A meta é cobrada por competência na tela de Metas, então a sugestão mede no mesmo
     // regime — senão calibra num regime e cobra em outro.
     // Os 3 meses completos anteriores; o mês corrente fica de fora por ser parcial.
-    const hoje = new Date();
+    // Mês de hoje em São Paulo: o servidor roda em UTC, e no último dia do mês,
+    // depois das 21h, new Date() já estaria no mês seguinte.
+    const [ano, mes] = hojeISO().split('-').map(Number);
     const meses: string[] = [];
     for (let i = 3; i >= 1; i--) {
-      const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+      const d = new Date(ano, mes - 1 - i, 1);
       meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
     }
     // Uma parcela em até 60x pode competir no mais antigo desses meses, daí a janela larga.
-    const ini = new Date(hoje.getFullYear(), hoje.getMonth() - 63, 1);
+    const ini = new Date(ano, mes - 1 - 63, 1);
     const desde = `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}-01`;
-    const fimD = new Date(hoje.getFullYear(), hoje.getMonth(), 0); // último dia do mês anterior
+    const fimD = new Date(ano, mes - 1, 0); // último dia do mês anterior
     const ate = `${fimD.getFullYear()}-${String(fimD.getMonth() + 1).padStart(2, '0')}-${String(fimD.getDate()).padStart(2, '0')}`;
 
-    const { data: transacoes } = await supabaseAdmin
+    // Paginado: o Supabase corta cada resposta em 1000 linhas, mesmo com .limit maior.
+    const { data: transacoes } = await buscarTudo((de, fim) => supabaseAdmin
       .from('transacoes')
       .select('valor, data_transacao, parcela_num')
       .eq('categoria_id', categoria_id)
       .lt('valor', 0)
       .gte('data_transacao', desde)
       .lte('data_transacao', ate)
-      .limit(5000);
+      .order('id')
+      .range(de, fim));
 
     if (!transacoes || transacoes.length === 0) {
       return NextResponse.json(
@@ -74,13 +79,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const prompt = `Você é um consultor de finanças pessoais. Analise os gastos mensais da categoria "${nome}" e sugira uma meta de orçamento razoável.
+    const prompt = `Você é um consultor de finanças pessoais. Analise os gastos mensais da categoria "${nome}" e sugira um orçamento mensal razoável.
 
 Média mensal dos últimos 3 meses: R$ ${mediaHistorico.toFixed(2)}
 Meses analisados: ${totaisMensais.length}
 Gastos por mês: ${totaisMensais.map(v => `R$ ${v.toFixed(2)}`).join(', ')}
 
-Sugira uma meta mensal que seja desafiadora mas alcançável. Se os gastos já forem baixos, mantenha ou reduza levemente. Se forem altos, sugira redução de 10-20%.
+Sugira um orçamento mensal que seja desafiador mas alcançável. Se os gastos já forem baixos, mantenha ou reduza levemente. Se forem altos, sugira redução de 10-20%.
 
 Responda SOMENTE com JSON válido:
 {"valor_sugerido": 380.00, "raciocinio": "explicação curta em português do motivo"}`;
@@ -95,7 +100,7 @@ Responda SOMENTE com JSON válido:
         messages: [
           {
             role: 'system',
-            content: 'Você sugere metas de orçamento para finanças pessoais. Responda APENAS com JSON válido.',
+            content: 'Você sugere orçamentos mensais por categoria para finanças pessoais. Responda APENAS com JSON válido.',
           },
           { role: 'user', content: prompt },
         ],
@@ -112,8 +117,11 @@ Responda SOMENTE com JSON válido:
     if (!sugestao) {
       return NextResponse.json({ error: 'Resposta inválida da IA' }, { status: 502 });
     }
+    // Fora de 50% a 150% da média real, o número da IA não tem base: vale a média menos 10%.
+    const daIA = Number(sugestao.valor_sugerido);
+    const razoavel = daIA >= mediaHistorico * 0.5 && daIA <= mediaHistorico * 1.5;
     return NextResponse.json({
-      valor_sugerido: Number(sugestao.valor_sugerido) || Math.round(mediaHistorico * 0.9 * 100) / 100,
+      valor_sugerido: razoavel ? Math.round(daIA * 100) / 100 : Math.round(mediaHistorico * 0.9 * 100) / 100,
       media_historico: Math.round(mediaHistorico * 100) / 100,
       raciocinio: sugestao.raciocinio ?? '',
     });

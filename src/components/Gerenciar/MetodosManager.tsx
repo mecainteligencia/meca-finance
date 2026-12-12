@@ -2,18 +2,23 @@
 
 import { useState, useEffect } from 'react';
 import { Plus, CreditCard, Wallet, Pencil, Trash2, Check, X, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import type { MetodoPagamento, TipoPagamento } from '@/types';
-import { confirmar } from '@/components/ui/confirmar';
+import { confirmar, falhou } from '@/components/ui/confirmar';
+import { formatarMoeda, hojeISO } from '@/lib/dateUtils';
 
 interface FormState {
   nome: string;
   tipo: TipoPagamento;
   dia_fechamento: string;
   dia_vencimento: string;
+  /** Saldo digitado à mão (conta à vista). Vazio = não mexe no saldo gravado. */
+  saldo: string;
+  /** Só para mostrar o último saldo conhecido no campo. */
+  saldoAtual: string;
 }
 
-const vazio: FormState = { nome: '', tipo: 'cartao_credito', dia_fechamento: '', dia_vencimento: '' };
+const vazio: FormState = { nome: '', tipo: 'cartao_credito', dia_fechamento: '', dia_vencimento: '', saldo: '', saldoAtual: '' };
 
 interface FormCardProps {
   form: FormState;
@@ -45,7 +50,7 @@ function ItemRowDisplay({ m, uso, onEdit, onDelete }: ItemRowDisplayProps) {
           {uso > 0 && ` · ${uso} transação(ões)`}
         </p>
       </div>
-      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex gap-1 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
         <button onClick={() => onEdit(m)} className="p-2 rounded-lg hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white">
           <Pencil size={14} />
         </button>
@@ -59,7 +64,7 @@ function ItemRowDisplay({ m, uso, onEdit, onDelete }: ItemRowDisplayProps) {
 
 function FormCard({ form, salvando, onChange, onSalvar, onCancelar }: FormCardProps) {
   return (
-    <div className="col-span-full card p-4 border border-[#B5ED7A]/20 dark:bg-[#B5ED7A]/5 space-y-3">
+    <div className="col-span-full card p-4 border border-primary/20 dark:bg-primary/5 space-y-3">
       <div className="flex gap-3">
         <div className="flex-1">
           <label className="label">Nome</label>
@@ -97,6 +102,18 @@ function FormCard({ form, salvando, onChange, onSalvar, onCancelar }: FormCardPr
         </div>
       )}
 
+      {form.tipo === 'a_vista' && (
+        <div>
+          <label className="label">Saldo de hoje (opcional)</label>
+          <input type="number" step="0.01" inputMode="decimal" className="input" value={form.saldo}
+            onChange={e => onChange({ ...form, saldo: e.target.value })}
+            placeholder={form.saldoAtual || 'Ex: 1520.35'} />
+          <p className="text-[11px] text-zinc-500 dark:text-[#888] mt-1">
+            Para banco que não exporta OFX: o valor que o app do banco mostra agora. O painel soma os lançamentos a partir de amanhã. Um OFX mais novo substitui este valor.
+          </p>
+        </div>
+      )}
+
       <div className="flex gap-2 justify-end pt-1">
         <button onClick={onCancelar} className="btn-ghost flex items-center gap-1.5 border border-zinc-300 py-2">
           <X size={14} /> Cancelar
@@ -123,7 +140,8 @@ export default function MetodosManager() {
     setCarregando(true);
     const [{ data: mets }, { data: trans }] = await Promise.all([
       supabase.from('metodos_pagamento').select('*').order('tipo').order('nome'),
-      supabase.from('transacoes').select('metodo_pagamento_id'),
+      // Paginado: acima de 1000 transações a contagem vinha cortada e o aviso de exclusão mentia.
+      buscarTudo<{ metodo_pagamento_id: string | null }>((de, ate) => supabase.from('transacoes').select('metodo_pagamento_id').order('id').range(de, ate)),
     ]);
     setMetodos((mets ?? []) as MetodoPagamento[]);
     const contagem: Record<string, number> = {};
@@ -145,6 +163,10 @@ export default function MetodosManager() {
       tipo: m.tipo,
       dia_fechamento: m.dia_fechamento?.toString() ?? '',
       dia_vencimento: m.dia_vencimento?.toString() ?? '',
+      saldo: '',
+      saldoAtual: m.saldo_banco != null && m.saldo_banco_em
+        ? `Último: ${formatarMoeda(Number(m.saldo_banco))} em ${m.saldo_banco_em.split('-').reverse().join('/')}`
+        : '',
     });
     setEditando(m.id);
   }
@@ -193,16 +215,18 @@ export default function MetodosManager() {
       tipo: form.tipo,
       dia_fechamento: form.tipo === 'cartao_credito' && form.dia_fechamento ? parseInt(form.dia_fechamento) : null,
       dia_vencimento: form.tipo === 'cartao_credito' && form.dia_vencimento ? parseInt(form.dia_vencimento) : null,
+      ...(form.tipo === 'a_vista' && form.saldo.trim() !== '' && Number.isFinite(Number(form.saldo))
+        ? { saldo_banco: Number(form.saldo), saldo_banco_em: hojeISO() }
+        : {}),
     };
 
     let cartaoId: string | null = editando !== 'novo' ? editando : null;
 
-    if (editando === 'novo') {
-      const { data } = await supabase.from('metodos_pagamento').insert(payload).select('id').single();
-      cartaoId = data?.id ?? null;
-    } else if (editando) {
-      await supabase.from('metodos_pagamento').update(payload).eq('id', editando);
-    }
+    const r = editando === 'novo'
+      ? await supabase.from('metodos_pagamento').insert(payload).select('id').single()
+      : await supabase.from('metodos_pagamento').update(payload).eq('id', editando!);
+    if (await falhou(r)) return setSalvando(false);
+    if (editando === 'novo') cartaoId = (r.data as { id: string } | null)?.id ?? null;
 
     if (form.tipo === 'cartao_credito' && cartaoId) {
       await sincronizarFaturaConta(cartaoId, payload.nome, payload.dia_vencimento);
@@ -219,13 +243,18 @@ export default function MetodosManager() {
       ? `"${m.nome}" tem ${uso} transação(ões). Elas NÃO serão apagadas, mas ficarão sem método. Continuar?`
       : `Excluir "${m.nome}"?`;
     if (!await confirmar(aviso)) return;
-    await supabase.from('metodos_pagamento').delete().eq('id', m.id);
+    // A fatura agendada sai antes do cartão: o FK é ON DELETE SET NULL, então
+    // apagar o cartão primeiro zerava o metodo_pagamento_id e este filtro não
+    // achava mais nada — a fatura órfã ficava viva em Contas a Pagar.
     if (m.tipo === 'cartao_credito') {
       await supabase.from('contas_agendadas')
         .delete()
         .eq('metodo_pagamento_id', m.id)
         .eq('tipo', 'fatura_cartao');
     }
+    const { error } = await supabase.from('metodos_pagamento').delete().eq('id', m.id);
+    // receitas_recorrentes referencia o método sem ON DELETE: o banco recusa.
+    if (error) await confirmar(`Não foi possível excluir "${m.nome}". Ele ainda é usado por uma receita recorrente — troque o método dela antes.`, { titulo: 'Exclusão bloqueada', rotulo: 'Entendi', perigo: false });
     carregar();
   }
 
@@ -233,7 +262,7 @@ export default function MetodosManager() {
   const contas = metodos.filter(m => m.tipo === 'a_vista');
 
   if (carregando) {
-    return <div className="h-40 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+    return <div className="h-40 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" /></div>;
   }
 
   return (

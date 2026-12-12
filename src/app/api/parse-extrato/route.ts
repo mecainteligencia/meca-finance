@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { extrairJson } from '@/lib/extrair-json';
+import { hojeISO, dataPlausivel } from '@/lib/dateUtils';
 
 export interface LancamentoExtrato {
   descricao: string;
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
     // Imagem exige modelo de visão; texto puro usa o modelo de texto.
     const modeloUsado = base64 ? modelVisao : model;
 
-    const hoje = new Date().toISOString().split('T')[0];
+    const hoje = hojeISO();
     const sistemaMsg = `Você é um extrator de extratos financeiros. Responda SEMPRE e SOMENTE com um objeto JSON válido, sem markdown, sem texto fora do JSON.`;
 
     const instrucoes = `Extraia TODOS os lançamentos deste extrato bancário/cartão. Ignore saldos, totais e cabeçalhos — apenas as transações.
@@ -81,7 +82,8 @@ Regras:
     }
 
     const lancamentos: LancamentoExtrato[] = (parsed.lancamentos ?? [])
-      .filter(l => l && l.descricao && l.data && Number(l.valor) > 0)
+      // Data que não existe ou cai longe de hoje é leitura errada da IA: a linha sai.
+      .filter(l => l && l.descricao && dataPlausivel(l.data, 3650) && Number(l.valor) > 0)
       .map(l => ({
         descricao: String(l.descricao).trim(),
         valor: Math.abs(Number(l.valor)),

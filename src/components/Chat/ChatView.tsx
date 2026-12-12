@@ -254,17 +254,17 @@ export default function ChatView({ resumo, resumoAnterior, transacoes, historico
   const vazio = mensagens.length === 0 && !ocupado;
 
   return (
-    <div className="relative flex flex-col h-[calc(100dvh-var(--nav-mobile)-48px)] lg:h-[calc(100vh-120px)] max-w-2xl w-full mx-auto rounded-3xl border border-zinc-200/80 dark:border-white/[0.06] bg-white/90 dark:bg-[#141416]/95 backdrop-blur-xl shadow-xl shadow-black/[0.04] dark:shadow-black/40 overflow-hidden">
+    <div className="relative flex flex-col h-[calc(100dvh-var(--nav-mobile)-48px)] lg:h-[calc(100vh-120px)] max-w-2xl w-full mx-auto rounded-3xl border border-zinc-200/80 dark:border-white/[0.06] bg-white/90 dark:bg-[#141416]/95 shadow-xl shadow-black/[0.04] dark:shadow-black/40 overflow-hidden">
       {/* Brilho ambiente */}
       <div aria-hidden className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[440px] h-[240px] rounded-full opacity-[0.16] blur-3xl"
-        style={{ background: 'radial-gradient(circle, #B5ED7A, transparent 70%)' }} />
+        style={{ background: 'radial-gradient(circle, rgb(var(--cor-primaria)), transparent 70%)' }} />
 
       {/* Header */}
       <div className="relative flex items-center gap-3 px-5 py-3.5 border-b border-zinc-100 dark:border-white/[0.06]">
         <span className="relative flex items-center justify-center w-9 h-9 rounded-xl shrink-0"
-          style={{ background: 'linear-gradient(135deg, rgba(181,237,122,0.28), rgba(143,212,72,0.08))' }}>
-          <Sparkles size={16} className="text-[#B5ED7A]" />
-          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#B5ED7A] border-2 border-white dark:border-[#141416]" />
+          style={{ background: 'linear-gradient(135deg, rgb(var(--cor-primaria)/0.28), rgb(var(--cor-primaria-escura)/0.08))' }}>
+          <Sparkles size={16} className="text-primary" />
+          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary border-2 border-white dark:border-[#141416]" />
         </span>
         <div className="min-w-0">
           <p className="text-sm font-display font-bold text-zinc-900 dark:text-white tracking-tight">Assistente Financeiro</p>
@@ -277,8 +277,8 @@ export default function ChatView({ resumo, resumoAnterior, transacoes, historico
         {vazio ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-2 animate-fade-in">
             <span className="flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
-              style={{ background: 'linear-gradient(135deg, rgba(181,237,122,0.22), rgba(143,212,72,0.06))' }}>
-              <Sparkles size={26} className="text-[#B5ED7A]" />
+              style={{ background: 'linear-gradient(135deg, rgb(var(--cor-primaria)/0.22), rgb(var(--cor-primaria-escura)/0.06))' }}>
+              <Sparkles size={26} className="text-primary" />
             </span>
             <h2 className="text-lg font-display font-bold text-zinc-900 dark:text-white tracking-tight">Como posso ajudar?</h2>
             <p className="text-xs text-zinc-500 dark:text-[#888] mt-1.5 max-w-xs leading-relaxed">
@@ -287,8 +287,8 @@ export default function ChatView({ resumo, resumoAnterior, transacoes, historico
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-6 w-full max-w-md">
               {SUGESTOES.map(({ icon: Icon, texto, hint }) => (
                 <button key={texto} onClick={() => enviar(texto)}
-                  className="group flex items-center gap-3 text-left p-3 rounded-2xl border border-zinc-200 dark:border-white/[0.06] bg-white dark:bg-white/[0.02] hover:border-[#B5ED7A]/40 hover:bg-[#B5ED7A]/[0.05] transition-all duration-150 active:scale-[0.98]">
-                  <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-[#888] group-hover:bg-[#B5ED7A]/15 group-hover:text-[#B5ED7A] transition-colors shrink-0">
+                  className="group flex items-center gap-3 text-left p-3 rounded-2xl border border-zinc-200 dark:border-white/[0.06] bg-white dark:bg-white/[0.02] hover:border-primary/40 hover:bg-primary/[0.05] transition-all duration-150 active:scale-[0.98]">
+                  <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-[#888] group-hover:bg-primary/15 group-hover:text-primary transition-colors shrink-0">
                     <Icon size={15} />
                   </span>
                   <span className="min-w-0">

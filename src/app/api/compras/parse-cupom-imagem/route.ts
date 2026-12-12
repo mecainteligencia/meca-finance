@@ -3,6 +3,7 @@ import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import type { NfceParseResult } from '@/types';
 import { extrairJson } from '@/lib/extrair-json';
+import { limparNota } from '@/lib/nota-fiscal';
 
 /**
  * Recebe a FOTO de um cupom fiscal de supermercado (base64) e usa a IA
@@ -110,7 +111,7 @@ Regras:
         { status: 422 }
       );
     }
-    return NextResponse.json(resultado);
+    return NextResponse.json(limparNota(resultado, produtos as { id: string }[]));
   } catch (err) {
     console.error('Erro parse-cupom-imagem:', err);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });

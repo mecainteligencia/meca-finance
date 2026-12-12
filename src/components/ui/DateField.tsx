@@ -127,9 +127,9 @@ export default function DateField({ value, onChange, mode = 'date', className = 
                       onClick={() => selecionar(d)}
                       className={`h-8 rounded-lg text-xs transition-colors ${
                         sel
-                          ? 'bg-[#B5ED7A] text-[#131316] font-bold'
+                          ? 'bg-primary text-[#131316] font-bold'
                           : isSameDay(d, hoje)
-                            ? 'font-bold text-[#7BA84E] dark:text-[#B5ED7A] hover:bg-zinc-100 dark:hover:bg-white/5'
+                            ? 'font-bold text-[#7BA84E] dark:text-primary hover:bg-zinc-100 dark:hover:bg-white/5'
                             : noMes
                               ? 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5'
                               : 'text-zinc-300 dark:text-[#4A4A4A] hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -152,7 +152,7 @@ export default function DateField({ value, onChange, mode = 'date', className = 
                     onClick={() => selecionar(m)}
                     className={`py-2 rounded-lg text-xs capitalize transition-colors ${
                       sel
-                        ? 'bg-[#B5ED7A] text-[#131316] font-bold'
+                        ? 'bg-primary text-[#131316] font-bold'
                         : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5'
                     }`}
                   >
@@ -167,7 +167,7 @@ export default function DateField({ value, onChange, mode = 'date', className = 
             <button
               type="button"
               onClick={() => selecionar(hoje)}
-              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#7BA84E] dark:text-[#B5ED7A] hover:bg-[#B5ED7A]/10 transition-colors"
+              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#7BA84E] dark:text-primary hover:bg-primary/10 transition-colors"
             >
               Hoje
             </button>

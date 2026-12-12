@@ -196,15 +196,15 @@ export default function VincularLancamentosModal({
                     onClick={() => alternar(l.id)}
                     className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                       marcado
-                        ? 'border-[#B5ED7A] bg-[#B5ED7A]/15'
+                        ? 'border-primary bg-primary/15'
                         : afim
-                          ? 'border-[#B5ED7A]/40 bg-[#B5ED7A]/[0.07] hover:bg-[#B5ED7A]/15'
+                          ? 'border-primary/40 bg-primary/[0.07] hover:bg-primary/15'
                           : 'border-zinc-100 dark:border-white/5 bg-zinc-50 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
                     }`}
                   >
                     <span className={`shrink-0 w-5 h-5 rounded-md border flex items-center justify-center ${
                       marcado
-                        ? 'bg-[#B5ED7A] border-[#B5ED7A] text-[#131316]'
+                        ? 'bg-primary border-primary text-[#131316]'
                         : 'border-zinc-300 dark:border-white/20 text-transparent'
                     }`}>
                       <Check size={13} strokeWidth={3} />
@@ -251,7 +251,7 @@ export default function VincularLancamentosModal({
               onClick={() => onConfirmar(selecionados)}
               disabled={!podeConfirmar}
               className="flex items-center justify-center gap-2 w-full rounded-xl py-2.5 text-sm font-medium text-[#131316] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
-              style={{ background: '#B5ED7A' }}
+              style={{ background: 'rgb(var(--cor-primaria))' }}
             >
               <Check size={14} />
               {cfg.confirmar}

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, ScanSearch, Trash2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
+import { apagarTransacoes } from '@/lib/pagamentos';
 import { formatarMoeda } from '@/lib/dateUtils';
 import { normalizarTexto } from '@/lib/csvImport';
 import type { MetodoPagamento } from '@/types';
@@ -74,8 +75,8 @@ export default function DeduplicarPanel({ metodos }: Props) {
     setPares([]);
 
     const [{ data: comParcela }, { data: semParcela }] = await Promise.all([
-      supabase.from('transacoes').select(CAMPOS).not('parcela_num', 'is', null),
-      supabase.from('transacoes').select(CAMPOS).is('parcela_num', null),
+      buscarTudo((de, ate) => supabase.from('transacoes').select(CAMPOS).not('parcela_num', 'is', null).order('id').range(de, ate)),
+      buscarTudo((de, ate) => supabase.from('transacoes').select(CAMPOS).is('parcela_num', null).order('id').range(de, ate)),
     ]);
 
     const duplicatas: DuplicataPar[] = [];
@@ -153,7 +154,7 @@ export default function DeduplicarPanel({ metodos }: Props) {
     if (!pares.length) return;
     setEstado('removendo');
     const ids = [...new Set(pares.map(p => p.idExcluir))];
-    const { error } = await supabase.from('transacoes').delete().in('id', ids);
+    const { error } = await apagarTransacoes('id', ids);
     if (!error) {
       setRemovidos(ids.length);
       setPares([]);

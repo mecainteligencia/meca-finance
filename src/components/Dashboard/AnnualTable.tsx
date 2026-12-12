@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { valoresOcultos, MASCARA } from '@/lib/valores-ocultos';
+import { Fragment, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, ChevronUp, Pencil, ListChecks } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import { formatarMoeda } from '@/lib/dateUtils';
 import { ehPagamentoFatura } from '@/lib/contasInternas';
 import { useMostrarEmojis } from '@/lib/emojis';
@@ -29,7 +30,9 @@ interface Fluxo {
 }
 
 const zeros = () => Array(12).fill(0) as number[];
-const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nfBase = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Mesma máscara do formatarMoeda quando "Esconder valores" está ligado.
+const nf = { format: (v: number) => (valoresOcultos() ? MASCARA : nfBase.format(v)) };
 
 /** Recorrente vale no mês `mi` do ano? (inicio <= mês < inicio + meses) */
 function valeNoMes(r: ReceitaRecorrente, ano: number, mi: number) {
@@ -86,10 +89,13 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
     setLoading(true);
     const [{ data: cats }, { data: trans }, { data: mets }, { data: contas }, { data: recs }] = await Promise.all([
       supabase.from('categorias').select('*').order('nome'),
-      supabase.from('transacoes')
+      // Paginado: o banco devolve no máximo 1000 linhas por consulta, e um ano passa disso.
+      buscarTudo((de, ate) => supabase.from('transacoes')
         .select('categoria_id, valor, data_fatura, descricao, metodo_pagamento_id, receita_recorrente_id')
         .gte('data_fatura', `${ano}-01-01`)
-        .lte('data_fatura', `${ano}-12-31`),
+        .lte('data_fatura', `${ano}-12-31`)
+        .order('id')
+        .range(de, ate)),
       supabase.from('metodos_pagamento').select('*').order('nome'),
       supabase.from('contas_agendadas')
         .select('categoria_id, valor_previsto')
@@ -156,7 +162,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
   if (loading) {
     return (
       <div className="card p-5 h-40 flex items-center justify-center">
-        <Loader2 className="animate-spin" style={{ color: '#B5ED7A' }} />
+        <Loader2 className="animate-spin" style={{ color: 'rgb(var(--cor-primaria))' }} />
       </div>
     );
   }
@@ -208,7 +214,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
   /** Como fmt, mas aceita negativo (sobra/acúmulo podem ficar no vermelho). */
   const fmtN = (v: number) => (Math.abs(v) < 0.005 ? '—' : nf.format(v));
 
-  const BG_RESUMO = '#1F2123';
+  const BG_RESUMO = 'var(--tabela-resumo)';
 
   /**
    * Linha do bloco de fluxo de caixa, no topo da tabela.
@@ -218,26 +224,26 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
     label: string; valores: (number | null)[]; previsto?: number; cor?: string;
     forte?: boolean; total?: number; sub?: boolean;
   }) {
-    const corDe = (v: number) => cor ?? (v >= 0 ? '#B5ED7A' : '#fb7185');
+    const corDe = (v: number) => cor ?? (v >= 0 ? 'rgb(var(--cor-primaria))' : 'rgb(var(--cor-negativa))');
     const tot = total ?? valores.reduce((s: number, v) => s + (v ?? 0), 0);
     const pad = sub ? 'py-1.5' : 'py-2.5';
     return (
-      <tr className="border-b border-white/[0.04]" style={{ background: BG_RESUMO }}>
-        <td className={`sticky left-0 px-3 ${pad} ${sub ? 'pl-6' : ''} border-r border-white/5`} style={{ background: BG_RESUMO }}>
+      <tr className="border-b border-zinc-200 dark:border-white/[0.04]" style={{ background: BG_RESUMO }}>
+        <td className={`sticky left-0 px-3 ${pad} ${sub ? 'pl-6' : ''} border-r border-zinc-200 dark:border-white/5`} style={{ background: BG_RESUMO }}>
           <span className={sub
-            ? 'text-[11px] font-medium text-white/45'
-            : `text-sm ${forte ? 'font-bold text-white' : 'font-semibold text-white/80'}`}>
+            ? 'text-[11px] font-medium text-zinc-500 dark:text-white/45'
+            : `text-sm ${forte ? 'font-bold text-zinc-900 dark:text-white' : 'font-semibold text-zinc-700 dark:text-white/80'}`}>
             {label}
           </span>
         </td>
-        <td className={`px-2 ${pad} text-right text-xs tabular-nums data-num text-emerald-400 bg-emerald-500/5`}>
+        <td className={`px-2 ${pad} text-right text-xs tabular-nums data-num text-emerald-600 dark:text-emerald-400 bg-emerald-500/5`}>
           {previsto === undefined ? '—' : fmtN(previsto)}
         </td>
         {mesesVisiveis.map(({ mi }) => (
           <td key={mi}
             className={`px-2 ${pad} text-right tabular-nums data-num ${sub ? 'text-[11px]' : 'text-xs'} ${
               forte ? 'font-bold' : 'font-medium'
-            } ${mi === mesAtualIdx ? 'bg-[#B5ED7A]/8' : ''}`}
+            } ${mi === mesAtualIdx ? 'bg-primary/8' : ''}`}
             style={{
               color: corDe(valores[mi] ?? 0),
               opacity: valores[mi] === null || Math.abs(valores[mi]!) < 0.005 ? 0.3 : 1,
@@ -246,7 +252,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
           </td>
         ))}
         {passadosVisiveis && (
-          <td className={`px-3 ${pad} text-right text-xs font-bold tabular-nums data-num bg-white/[0.02] border-l border-white/5`}
+          <td className={`px-3 ${pad} text-right text-xs font-bold tabular-nums data-num bg-zinc-50 dark:bg-white/[0.02] border-l border-zinc-200 dark:border-white/5`}
             style={{ color: corDe(tot) }}>
             {fmtN(tot)}
           </td>
@@ -263,8 +269,8 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
     return (
       <span className={`ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full whitespace-nowrap ${
         m.tipo === 'cartao_credito'
-          ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-          : 'bg-[#B5ED7A]/10 text-[#B5ED7A] border border-[#B5ED7A]/20'
+          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+          : 'bg-primary/10 text-primary border border-primary/20'
       }`}>
         {m.nome}
       </span>
@@ -275,31 +281,31 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
     const linha = matriz[c.id] ?? Array(12).fill(0);
     const totalLinha = linha.reduce((s, v) => s + v, 0);
     return (
-      <tr className="hover:bg-white/[0.02] transition-colors group/row border-b border-white/[0.04]">
-        <td className="sticky left-0 bg-[#18181B] group-hover/row:bg-[#1F2123] px-3 py-2 whitespace-nowrap overflow-hidden border-r border-white/5 transition-colors pl-6">
+      <tr className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors group/row border-b border-zinc-200 dark:border-white/[0.04]">
+        <td className="sticky left-0 bg-white dark:bg-[#18181B] group-hover/row:bg-zinc-50 dark:group-hover/row:bg-[#1F2123] px-3 py-2 whitespace-nowrap overflow-hidden border-r border-zinc-200 dark:border-white/5 transition-colors pl-6">
           <button
             onClick={e => {
               const r = e.currentTarget.getBoundingClientRect();
               setMenu({ cat: c, x: r.left, y: r.bottom + 4 });
             }}
-            className="text-sm font-medium text-white/80 hover:text-[#B5ED7A] hover:underline text-left transition-colors"
+            className="text-sm font-medium text-zinc-700 dark:text-white/80 hover:text-primary hover:underline text-left transition-colors"
           >
             {mostrarEmojis && c.icone ? `${c.icone} ${c.nome}` : c.nome}
           </button>
-          <MetodoBadge categoriaId={c.id} />
+          <>{MetodoBadge({ categoriaId: c.id })}</>
         </td>
-        <td className="px-2 py-2 text-right text-xs tabular-nums data-num text-emerald-400 bg-emerald-500/5">
+        <td className="px-2 py-2 text-right text-xs tabular-nums data-num text-emerald-600 dark:text-emerald-400 bg-emerald-500/5">
           {getPrevisto(c) > 0 ? fmt(getPrevisto(c)) : '—'}
         </td>
         {mesesVisiveis.map(({ mi }) => (
           <td key={mi} className={`px-2 py-2 text-right text-xs tabular-nums data-num ${
-            linha[mi] > 0 ? 'text-white/90 font-medium' : 'text-white/20'
-          } ${mi === mesAtualIdx ? 'bg-[#B5ED7A]/5' : ''}`}>
+            linha[mi] > 0 ? 'text-zinc-800 dark:text-white/90 font-medium' : 'text-zinc-300 dark:text-white/20'
+          } ${mi === mesAtualIdx ? 'bg-primary/5' : ''}`}>
             {fmt(linha[mi])}
           </td>
         ))}
         {passadosVisiveis && (
-          <td className="px-3 py-2 text-right text-xs font-semibold tabular-nums data-num text-white/80 bg-white/[0.02] border-l border-white/5">
+          <td className="px-3 py-2 text-right text-xs font-semibold tabular-nums data-num text-zinc-700 dark:text-white/80 bg-zinc-50 dark:bg-white/[0.02] border-l border-zinc-200 dark:border-white/5">
             {fmt(totalLinha)}
           </td>
         )}
@@ -307,11 +313,11 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
     );
   }
 
-  // Fundos sólidos (mesclados sobre #18181B) para as linhas de título,
-  // sólidos para funcionarem também na célula sticky durante o scroll.
+  // Fundos sólidos para as linhas de título, sólidos para funcionarem também na
+  // célula sticky durante o scroll. Valores por tema em globals.css.
   const BG_TITULO: Record<string, string> = {
-    fixo: '#1F2732', variavel: '#1F2732',
-    essencial: '#1B2E2A', importante: '#332C1C', superfluo: '#27292E',
+    fixo: 'var(--tabela-grupo)', variavel: 'var(--tabela-grupo)',
+    essencial: 'var(--tabela-essencial)', importante: 'var(--tabela-importante)', superfluo: 'var(--tabela-superfluo)',
   };
 
   function SubGrupoRows({ tipoCusto, prioridade, cats }: { tipoCusto: string; prioridade: typeof PRIORIDADES[0]; cats: Categoria[] }) {
@@ -325,10 +331,10 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
       <>
         <tr
           onClick={() => toggleSub(key)}
-          className="cursor-pointer select-none transition-colors border-b border-white/[0.03]"
+          className="cursor-pointer select-none transition-colors border-b border-zinc-200 dark:border-white/[0.03]"
           style={{ background: bg }}
         >
-          <td colSpan={2} className="sticky left-0 px-3 py-1.5 border-r border-white/5" style={{ background: bg }}>
+          <td colSpan={2} className="sticky left-0 px-3 py-1.5 border-r border-zinc-200 dark:border-white/5" style={{ background: bg }}>
             <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest pl-2"
               style={{ color: prioridade.cor, opacity: 0.85 }}>
               {aberto ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
@@ -340,19 +346,19 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
           </td>
           {mesesVisiveis.map(({ mi }, i) => (
             <td key={mi} className={`px-2 py-1.5 text-right text-[11px] tabular-nums data-num ${
-              mi === mesAtualIdx ? 'bg-[#B5ED7A]/5' : ''
+              mi === mesAtualIdx ? 'bg-primary/5' : ''
             }`} style={{ color: prioridade.cor, opacity: totSubMes[i] > 0 ? 0.7 : 0.25 }}>
               {fmt(totSubMes[i])}
             </td>
           ))}
           {passadosVisiveis && (
-            <td className="px-3 py-1.5 text-right text-[11px] tabular-nums data-num bg-white/[0.02] border-l border-white/5"
+            <td className="px-3 py-1.5 text-right text-[11px] tabular-nums data-num bg-zinc-50 dark:bg-white/[0.02] border-l border-zinc-200 dark:border-white/5"
               style={{ color: prioridade.cor, opacity: 0.7 }}>
               {fmt(totSubTotal)}
             </td>
           )}
         </tr>
-        {aberto && cats.map(c => <CatRow key={c.id} c={c} />)}
+        {aberto && cats.map(c => <Fragment key={c.id}>{CatRow({ c: c })}</Fragment>)}
       </>
     );
   }
@@ -370,14 +376,14 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
     return (
       <>
         {/* Header do grupo (carrega o total e o previsto do grupo) */}
-        <tr onClick={onToggle} className="cursor-pointer select-none transition-colors border-b border-white/5" style={{ background: bg }}>
-          <td className="sticky left-0 px-3 py-2.5 border-r border-white/5" style={{ background: bg }}>
+        <tr onClick={onToggle} className="cursor-pointer select-none transition-colors border-b border-zinc-200 dark:border-white/5" style={{ background: bg }}>
+          <td className="sticky left-0 px-3 py-2.5 border-r border-zinc-200 dark:border-white/5" style={{ background: bg }}>
             <span className="flex items-center gap-1.5 text-base font-bold uppercase tracking-widest" style={{ color: cor }}>
               {aberto ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               {titulo}
             </span>
           </td>
-          <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums data-num text-emerald-400">
+          <td className="px-2 py-2.5 text-right text-xs font-semibold tabular-nums data-num text-emerald-600 dark:text-emerald-400">
             {prevGrupo > 0 ? fmt(prevGrupo) : '—'}
           </td>
           {mesesVisiveis.map(({ mi }) => (
@@ -386,7 +392,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
             </td>
           ))}
           {passadosVisiveis && (
-            <td className="px-3 py-2.5 text-right text-xs font-bold tabular-nums data-num border-l border-white/5" style={{ color: cor }}>
+            <td className="px-3 py-2.5 text-right text-xs font-bold tabular-nums data-num border-l border-zinc-200 dark:border-white/5" style={{ color: cor }}>
               {fmt(totalLinhaTot)}
             </td>
           )}
@@ -394,12 +400,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
 
         {/* Sub-grupos de prioridade */}
         {aberto && PRIORIDADES.map(prio => (
-          <SubGrupoRows
-            key={prio.id}
-            tipoCusto={tipoCusto}
-            prioridade={prio}
-            cats={cats.filter(c => c.prioridade === prio.id)}
-          />
+          <Fragment key={prio.id}>{SubGrupoRows({ tipoCusto: tipoCusto, prioridade: prio, cats: cats.filter(c => c.prioridade === prio.id) })}</Fragment>
         ))}
       </>
     );
@@ -423,14 +424,14 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
   function Cabecalho({ primeira }: { primeira: string }) {
     return (
       <thead>
-        <tr className="bg-[#1F2123] border-b border-white/5">
-          <th className="sticky left-0 bg-[#1F2123] px-3 py-3
-                         text-left text-xs font-bold text-[#B8B8B8]
-                         uppercase tracking-wider z-10 border-r border-white/5">
+        <tr className="bg-zinc-50 dark:bg-[#1F2123] border-b border-zinc-200 dark:border-white/5">
+          <th className="sticky left-0 bg-zinc-50 dark:bg-[#1F2123] px-3 py-3
+                         text-left text-xs font-bold text-zinc-600 dark:text-[#B8B8B8]
+                         uppercase tracking-wider z-10 border-r border-zinc-200 dark:border-white/5">
             {primeira}
           </th>
           <th className="px-3 py-3 text-center text-xs font-bold uppercase tracking-wider
-                         text-emerald-400 bg-emerald-500/5">
+                         text-emerald-600 dark:text-emerald-400 bg-emerald-500/5">
             Previsto
           </th>
           {mesesVisiveis.map(({ m, mi }) => {
@@ -438,16 +439,16 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
             return (
               <th key={mi}
                 className={`px-3 py-3 text-center text-xs font-bold uppercase tracking-wider ${
-                  isAtual ? 'text-[#131316] font-extrabold' : 'text-[#888]'
+                  isAtual ? 'text-[#131316] font-extrabold' : 'text-zinc-500 dark:text-[#888]'
                 }`}
-                style={isAtual ? { background: '#B5ED7A' } : {}}>
+                style={isAtual ? { background: 'rgb(var(--cor-primaria))' } : {}}>
                 {m}
               </th>
             );
           })}
           {passadosVisiveis && (
             <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wider
-                           text-[#B8B8B8] bg-white/[0.02] border-l border-white/5">
+                           text-zinc-600 dark:text-[#B8B8B8] bg-zinc-50 dark:bg-white/[0.02] border-l border-zinc-200 dark:border-white/5">
               Total
             </th>
           )}
@@ -465,9 +466,9 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
           <button
             onClick={() => setPassadosVisiveis(v => !v)}
             className="flex items-center gap-1.5 text-xs font-semibold
-                       text-[#888] hover:text-white
-                       border border-white/10 hover:border-white/20
-                       bg-white/[0.02] hover:bg-white/[0.05]
+                       text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white
+                       border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20
+                       bg-zinc-50 dark:bg-white/[0.02] hover:bg-zinc-100 dark:hover:bg-white/[0.05]
                        rounded-xl px-3 py-1.5 transition-all"
           >
             {passadosVisiveis
@@ -491,7 +492,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
             <span className="text-xs text-zinc-400 dark:text-[#555]">{ano}</span>
             {!fluxoAberto && sobraMes !== null && (
               <span className="text-xs font-semibold tabular-nums data-num truncate"
-                style={{ color: sobraMes >= 0 ? '#B5ED7A' : '#fb7185' }}>
+                style={{ color: sobraMes >= 0 ? 'rgb(var(--cor-primaria))' : 'rgb(var(--cor-negativa))' }}>
                 · sobra {MESES[mesAtualIdx]} {fmtN(sobraMes)}
               </span>
             )}
@@ -506,24 +507,23 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
         <div className="grid transition-[grid-template-rows] duration-300 ease-in-out"
           style={{ gridTemplateRows: fluxoAberto ? '1fr' : '0fr' }}>
           <div className="overflow-hidden">
-            <div className="overflow-x-auto rounded-2xl border border-white/5 mt-4">
+            <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-white/5 mt-4">
               <table className="w-full table-fixed border-collapse text-sm">
-                <Colunas />
-                <Cabecalho primeira="Consolidado" />
-                <tbody className="divide-y divide-white/[0.04]">
-                  <ResumoRow label="Receitas recebidas" valores={fluxo.recebidas} cor="#34d399" />
-                  <ResumoRow label="Receitas previstas" valores={fluxo.previstas} previsto={fluxo.previstoReceitas} cor="#fbbf24" sub />
-                  <ResumoRow label="Gastos" valores={totGastos} previsto={totalPrevistoGeral} cor="#f87171" />
+                <>{Colunas()}</>
+                <>{Cabecalho({ primeira: "Consolidado" })}</>
+                <tbody className="divide-y divide-zinc-200 dark:divide-white/[0.04]">
+                  <>{ResumoRow({ label: "Receitas recebidas", valores: fluxo.recebidas, cor: "rgb(var(--cor-positiva))" })}</>
+                  <>{ResumoRow({ label: "Receitas previstas", valores: fluxo.previstas, previsto: fluxo.previstoReceitas, cor: "rgb(var(--cor-alerta))", sub: true })}</>
+                  <>{ResumoRow({ label: "Gastos", valores: totGastos, previsto: totalPrevistoGeral, cor: "rgb(var(--cor-gasto))" })}</>
                   {/* Sobra e Acúmulo só existem onde há realizado — ver o cálculo acima. */}
-                  <ResumoRow label="Sobra" valores={sobra} forte
-                    previsto={fluxo.previstoReceitas > 0 ? fluxo.previstoReceitas - totalPrevistoGeral : undefined} />
-                  <ResumoRow label="Acúmulo no ano" valores={acumulo} total={acumuloFinal} forte />
-                  <ResumoRow label="Cartão de crédito" valores={fluxo.cartao} cor="#fb7185" sub />
-                  <ResumoRow label="Débito/Pix/Transferências" valores={fluxo.vista} cor="#94a3b8" sub />
+                  <>{ResumoRow({ label: "Sobra", valores: sobra, forte: true, previsto: fluxo.previstoReceitas > 0 ? fluxo.previstoReceitas - totalPrevistoGeral : undefined })}</>
+                  <>{ResumoRow({ label: "Acúmulo no ano", valores: acumulo, total: acumuloFinal, forte: true })}</>
+                  <>{ResumoRow({ label: "Cartão de crédito", valores: fluxo.cartao, cor: "rgb(var(--cor-negativa))", sub: true })}</>
+                  <>{ResumoRow({ label: "Débito/Pix/Transferências", valores: fluxo.vista, cor: "rgb(var(--cor-neutra))", sub: true })}</>
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-[#555] px-1 pt-2">
+            <p className="text-xs text-zinc-400 dark:text-[#555] px-1 pt-2">
               Sobra = recebidas − gastos do mês; Acúmulo = sobra somada desde janeiro.
               Ambas contam só o que já entrou, então aparecem como “—” nos meses futuros.
               Receitas previstas são as recorrentes que ainda não caíram.
@@ -536,38 +536,22 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
       {/* ── Card 2: gastos por categoria ──────────────────────────────────── */}
       <div className="card p-5 animate-fade-in">
         {semGastos ? (
-          <div className="text-center py-16 text-[#888]">
+          <div className="text-center py-16 text-zinc-500 dark:text-[#888]">
             <p className="font-medium">Sem gastos lançados em {ano}</p>
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-white/5">
+            <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-white/5">
               <table className="w-full table-fixed border-collapse text-sm">
-                <Colunas />
-                <Cabecalho primeira="Categoria" />
-                <tbody className="divide-y divide-white/[0.04]">
-                  <GrupoRows
-                    titulo="Fixos"
-                    tipoCusto="fixo"
-                    cats={fixasAtivas}
-                    totais={totFixas}
-                    cor="#60a5fa"
-                    aberto={fixosAberto}
-                    onToggle={() => setFixosAberto(v => !v)}
-                  />
-                  <GrupoRows
-                    titulo="Variáveis"
-                    tipoCusto="variavel"
-                    cats={variaveisAtivas}
-                    totais={totVariaveis}
-                    cor="#60a5fa"
-                    aberto={variaveisAberto}
-                    onToggle={() => setVariaveisAberto(v => !v)}
-                  />
+                <>{Colunas()}</>
+                <>{Cabecalho({ primeira: "Categoria" })}</>
+                <tbody className="divide-y divide-zinc-200 dark:divide-white/[0.04]">
+                  <>{GrupoRows({ titulo: "Fixos", tipoCusto: "fixo", cats: fixasAtivas, totais: totFixas, cor: "#60a5fa", aberto: fixosAberto, onToggle: () => setFixosAberto(v => !v) })}</>
+                  <>{GrupoRows({ titulo: "Variáveis", tipoCusto: "variavel", cats: variaveisAtivas, totais: totVariaveis, cor: "#60a5fa", aberto: variaveisAberto, onToggle: () => setVariaveisAberto(v => !v) })}</>
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-[#555] px-1 pt-2">
+            <p className="text-xs text-zinc-400 dark:text-[#555] px-1 pt-2">
               Valores em R$. Clique em Fixos ou Variáveis para minimizar o grupo.
             </p>
           </>
@@ -580,7 +564,7 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
           <div className="fixed inset-0 z-50" onClick={() => setMenu(null)}>
             <div
               onClick={e => e.stopPropagation()}
-              className="absolute w-60 py-1 rounded-xl bg-[#1F2123] border border-white/10 shadow-2xl overflow-hidden"
+              className="absolute w-60 py-1 rounded-xl bg-zinc-50 dark:bg-[#1F2123] border border-zinc-200 dark:border-white/10 shadow-2xl overflow-hidden"
               // clamp nos dois eixos: perto da borda o menu ficaria fora da tela,
               // e o overlay é fixed (não rola) — as opções ficariam inalcançáveis.
               style={{
@@ -588,18 +572,18 @@ export default function AnnualTable({ ano, onVerTransacoes }: Props) {
                 top: Math.min(menu.y, window.innerHeight - 140),
               }}
             >
-              <p className="px-3 py-2 text-[11px] uppercase tracking-wider text-white/40 truncate border-b border-white/5">
+              <p className="px-3 py-2 text-[11px] uppercase tracking-wider text-zinc-400 dark:text-white/40 truncate border-b border-zinc-200 dark:border-white/5">
                 {menu.cat.nome}
               </p>
               <button
                 onClick={() => router.push(`/configuracoes?tab=categorias&edit=${menu.cat.id}`)}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-white/80 hover:bg-white/5 hover:text-white text-left transition-colors"
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-white text-left transition-colors"
               >
                 <Pencil size={13} /> Editar categoria
               </button>
               <button
                 onClick={() => { onVerTransacoes?.(menu.cat); setMenu(null); }}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-white/80 hover:bg-white/5 hover:text-white text-left transition-colors"
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-zinc-700 dark:text-white/80 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-white text-left transition-colors"
               >
                 <ListChecks size={13} /> Ver transações
               </button>

@@ -4,7 +4,8 @@ export interface PushConfig {
   publicKey: string;
   privateKey: string;
   subject: string;
-  cronSecret: string;
+  /** Segredos aceitos pela rota de lembretes: o da Vercel (CRON_SECRET) e o do banco. */
+  cronSecrets: string[];
 }
 
 /**
@@ -30,6 +31,8 @@ export async function getPushConfig(): Promise<PushConfig> {
     publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || map['vapid_public_key'] || '',
     privateKey: process.env.VAPID_PRIVATE_KEY || map['vapid_private_key'] || '',
     subject: process.env.VAPID_SUBJECT || map['vapid_subject'] || 'mailto:admin@example.com',
-    cronSecret: process.env.CRON_SECRET || map['cron_secret'] || '',
+    // Os dois valem, sem prioridade: o agendamento do schema.sql envia o do banco,
+    // e um agendamento antigo, montado à mão, pode estar enviando o da Vercel.
+    cronSecrets: [process.env.CRON_SECRET, map['cron_secret']].filter((s): s is string => !!s),
   };
 }

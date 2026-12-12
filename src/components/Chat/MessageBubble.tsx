@@ -18,10 +18,10 @@ export default function MessageBubble({ autor, conteudo, children }: Props) {
           <div
             className={`text-sm leading-relaxed whitespace-pre-wrap ${
               ehUsuario
-                ? 'text-[#131316] rounded-2xl rounded-br-md px-4 py-2.5 shadow-sm shadow-[#B5ED7A]/20'
+                ? 'text-[#131316] rounded-2xl rounded-br-md px-4 py-2.5 shadow-sm shadow-primary/20'
                 : 'bg-zinc-100 dark:bg-white/[0.06] text-zinc-800 dark:text-[#D4D4D4] rounded-2xl rounded-bl-md px-4 py-2.5'
             }`}
-            style={ehUsuario ? { background: 'linear-gradient(135deg, #B5ED7A, #a3e065)' } : {}}
+            style={ehUsuario ? { background: 'linear-gradient(135deg, rgb(var(--cor-primaria)), color-mix(in srgb, rgb(var(--cor-primaria)), rgb(var(--cor-primaria-escura))))' } : {}}
           >
             {conteudo}
           </div>

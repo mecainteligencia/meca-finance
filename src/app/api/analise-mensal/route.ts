@@ -114,10 +114,19 @@ Use emojis relevantes nos ícones. Seja direto e use valores em R$ nos textos.`;
 
     const data = await response.json();
     const content = data.choices?.[0]?.message?.content?.trim() ?? '';
-    const insight = extrairJson<InsightMensal>(content);
-    if (!insight) {
+    const bruto = extrairJson<Partial<InsightMensal>>(content);
+    if (!bruto?.titulo) {
       return NextResponse.json({ error: 'Resposta inválida da IA' }, { status: 502 });
     }
+    // No formato que a tela desenha: uma lista faltando derrubava o card do Início.
+    const insight: InsightMensal = {
+      status: bruto.status === 'positivo' || bruto.status === 'alerta' ? bruto.status : 'neutro',
+      titulo: String(bruto.titulo),
+      insights: (Array.isArray(bruto.insights) ? bruto.insights : [])
+        .filter(i => i && i.texto)
+        .map(i => ({ icone: String(i.icone ?? '•'), texto: String(i.texto) })),
+      alerta: bruto.alerta ? String(bruto.alerta) : null,
+    };
 
     // Cache na tabela configuracoes (JSON stringificado)
     const chave = `analise_mensal_${ano}_${String(mes).padStart(2, '0')}`;

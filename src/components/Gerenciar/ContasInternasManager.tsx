@@ -74,8 +74,8 @@ export default function ContasInternasManager() {
   return (
     <div className="card p-6 space-y-5">
       <div className="flex items-center gap-2 pb-2">
-        <span className="p-2 rounded-xl bg-[#B5ED7A]/10">
-          <ArrowLeftRight size={16} className="text-[#B5ED7A]" />
+        <span className="p-2 rounded-xl bg-primary/10">
+          <ArrowLeftRight size={16} className="text-primary" />
         </span>
         <div>
           <p className="text-sm font-semibold text-zinc-900 dark:text-white">Contas internas</p>
@@ -117,7 +117,7 @@ export default function ContasInternasManager() {
 
       {carregando ? (
         <div className="h-24 flex items-center justify-center">
-          <div className="w-6 h-6 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
         </div>
       ) : termos.length === 0 ? (
         <p className="text-sm text-zinc-500 text-center py-6">

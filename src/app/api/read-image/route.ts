@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/api-auth';
 import { ehTransferenciaInterna } from '@/lib/contasInternas';
 import { getTermosTransferencia } from '@/lib/termos-transferencia';
 import { extrairJson } from '@/lib/extrair-json';
+import { hojeISO, dataPlausivel } from '@/lib/dateUtils';
 
 export interface ImageTransactionResult {
   descricao: string;
@@ -45,7 +46,7 @@ MÉTODOS DISPONÍVEIS: ${metodos.map((m: { nome: string }) => m.nome).join(', ')
 CONTAS PRÓPRIAS DO USUÁRIO: ${contasInternas.join(', ') || '(nenhuma cadastrada)'}
 
 Responda APENAS com este JSON (sem markdown, sem texto adicional):
-{"descricao":"nome do estabelecimento ou transação","valor":123.45,"data":"${new Date().toISOString().split('T')[0]}","tipo":"despesa","categoria_sugerida":null,"precisa_categoria":false,"metodo_sugerido":null,"confianca":"alta","observacoes":null,"transferencia_interna":false}
+{"descricao":"nome do estabelecimento ou transação","valor":123.45,"data":"${hojeISO()}","tipo":"despesa","categoria_sugerida":null,"precisa_categoria":false,"metodo_sugerido":null,"confianca":"alta","observacoes":null,"transferencia_interna":false}
 
 Regras:
 - "precisa_categoria": true para PIX, TED, DOC, transferências sem estabelecimento claro
@@ -104,7 +105,6 @@ Regras:
 
     const data = await response.json();
     const content = (data.choices?.[0]?.message?.content ?? '').trim();
-    console.log('Resposta IA read-image:', content.slice(0, 500));
 
     // Extrai o JSON final, descartando raciocínio (chain-of-thought) que modelos de reasoning vazam.
     const resultado = extrairJson<ImageTransactionResult>(content);
@@ -114,6 +114,19 @@ Regras:
         { error: 'O modelo não retornou dados válidos. O modelo configurado pode não entender imagens — verifique em Configurações → Inteligência (IA).' },
         { status: 502 }
       );
+    }
+    // A IA lê errado ou inventa: sem valor não há lançamento, e uma data que não
+    // existe ou cai longe de hoje vira hoje, com a confiança rebaixada para a pessoa conferir.
+    resultado.valor = Math.abs(Number(resultado.valor));
+    if (!resultado.valor) {
+      return NextResponse.json({ error: 'Não consegui ler o valor na imagem. Tente uma foto mais nítida.' }, { status: 422 });
+    }
+    if (resultado.tipo !== 'receita') resultado.tipo = 'despesa';
+    if (!['alta', 'media', 'baixa'].includes(resultado.confianca)) resultado.confianca = 'baixa';
+    if (!dataPlausivel(resultado.data, 3650)) {
+      resultado.data = hojeISO();
+      resultado.confianca = 'baixa';
+      resultado.observacoes = [resultado.observacoes, 'Data não lida com segurança: confira.'].filter(Boolean).join(' ');
     }
     // Rede de segurança determinística: mesmo que o modelo não marque, o nome da conta
     // própria na descrição/observações já garante a detecção.

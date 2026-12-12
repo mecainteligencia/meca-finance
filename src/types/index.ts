@@ -15,10 +15,11 @@ export interface Categoria {
   metodos_pagamento?: MetodoPagamento | null;
 }
 
-export const PRIORIDADES: { id: Prioridade; label: string; cor: string; bg: string }[] = [
-  { id: 'essencial',  label: 'Essencial',  cor: '#34d399', bg: 'rgba(52,211,153,0.12)' },
-  { id: 'importante', label: 'Importante', cor: '#fbbf24', bg: 'rgba(251,191,36,0.12)' },
-  { id: 'superfluo',  label: 'Supérfluo',  cor: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
+export const PRIORIDADES: { id: Prioridade; label: string; cor: string; bg: string; borda: string }[] = [
+  // Cores por tema (variáveis em globals.css): no claro, tons mais escuros.
+  { id: 'essencial',  label: 'Essencial',  cor: 'rgb(var(--cor-positiva))', bg: 'rgb(var(--cor-positiva) / 0.12)', borda: 'rgb(var(--cor-positiva) / 0.25)' },
+  { id: 'importante', label: 'Importante', cor: 'rgb(var(--cor-alerta))',   bg: 'rgb(var(--cor-alerta) / 0.12)',   borda: 'rgb(var(--cor-alerta) / 0.25)' },
+  { id: 'superfluo',  label: 'Supérfluo',  cor: 'rgb(var(--cor-neutra))',   bg: 'rgb(var(--cor-neutra) / 0.12)',   borda: 'rgb(var(--cor-neutra) / 0.25)' },
 ];
 
 export interface MetodoPagamento {
@@ -27,6 +28,9 @@ export interface MetodoPagamento {
   tipo: TipoPagamento;
   dia_vencimento?: number | null;
   dia_fechamento?: number | null;
+  /** Saldo informado pelo banco no último OFX importado (só conta à vista). */
+  saldo_banco?: number | null;
+  saldo_banco_em?: string | null;
 }
 
 export interface Transacao {
@@ -196,25 +200,6 @@ export interface Compra {
   origem: 'cupom' | 'manual';
   total?: number | null;
   chave_nfe?: string | null;
-  created_at?: string;
-}
-
-/** Item comprado — valor pago por um produto numa compra. */
-export interface CompraItem {
-  id: string;
-  compra_id: string;
-  produto_id: string | null;
-  valor: number;
-  quantidade?: number | null;
-  nome_cupom?: string | null;
-  created_at?: string;
-}
-
-/** Associação aprendida: texto do item no cupom → produto da lista. */
-export interface CompraApelido {
-  id: string;
-  texto_cupom: string;
-  produto_id: string;
   created_at?: string;
 }
 

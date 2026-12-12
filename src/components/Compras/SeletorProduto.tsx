@@ -81,7 +81,7 @@ export default function SeletorProduto({ produtos, produtoId, novo, onProduto, o
               <button
                 onClick={criar}
                 className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-sm text-left
-                           text-[#7BA84E] dark:text-[#B5ED7A] hover:bg-[#B5ED7A]/10 transition-colors"
+                           text-[#7BA84E] dark:text-primary hover:bg-primary/10 transition-colors"
               >
                 <Plus size={14} className="shrink-0" />
                 <span className="truncate">
@@ -96,12 +96,12 @@ export default function SeletorProduto({ produtos, produtoId, novo, onProduto, o
                 onClick={() => escolher(p.id)}
                 className={`flex w-full items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm text-left transition-colors
                   ${p.id === produtoId
-                    ? 'bg-[#B5ED7A]/10 text-zinc-900 dark:text-white font-semibold'
+                    ? 'bg-primary/10 text-zinc-900 dark:text-white font-semibold'
                     : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5'}`}
               >
                 <span className="truncate">{p.nome}</span>
                 {p.id === produtoId && (
-                  <Check size={13} className="shrink-0 text-[#7BA84E] dark:text-[#B5ED7A]" />
+                  <Check size={13} className="shrink-0 text-[#7BA84E] dark:text-primary" />
                 )}
               </button>
             ))}

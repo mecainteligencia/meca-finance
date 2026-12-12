@@ -31,5 +31,16 @@ export async function requireAuth(
     };
   }
 
+  // Verificação em duas etapas ativa: só a senha não basta. O token já foi
+  // validado pelo getUser acima, então ler o nível (aal) dele é seguro.
+  if (user.factors?.some(f => f.status === 'verified')) {
+    const { aal } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (aal !== 'aal2') {
+      return {
+        error: NextResponse.json({ error: 'Falta o código da verificação em duas etapas' }, { status: 401 }),
+      };
+    }
+  }
+
   return { ok: true };
 }

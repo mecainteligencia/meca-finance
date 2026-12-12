@@ -181,13 +181,13 @@ export default function PersonalizacaoForm() {
   }
 
   if (carregando) {
-    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" /></div>;
   }
 
   return (
     <div className="card p-6 space-y-5">
       <div className="flex items-center gap-2 pb-2">
-        <span className="p-2 rounded-xl bg-[#B5ED7A]/10"><Brush size={16} className="text-[#B5ED7A]" /></span>
+        <span className="p-2 rounded-xl bg-primary/10"><Brush size={16} className="text-primary" /></span>
         <div>
           <p className="text-sm font-semibold text-zinc-900 dark:text-white">Personalização</p>
           <p className="text-xs text-zinc-500">Nome do sistema, nomes exibidos no menu e logo.</p>
@@ -246,7 +246,7 @@ export default function PersonalizacaoForm() {
         <label className="flex items-center gap-2.5 cursor-pointer">
           <input
             type="checkbox"
-            className="w-4 h-4 accent-[#B5ED7A]"
+            className="w-4 h-4 accent-primary"
             checked={mostrarEmojis}
             onChange={e => setMostrarEmojis(e.target.checked)}
           />

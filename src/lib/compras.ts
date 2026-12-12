@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { supabase, buscarTudo } from './supabase';
 import type {
   ComprasProduto,
   ComprasLista,
@@ -18,8 +18,8 @@ export function normalizar(nome: string): string {
 /** Produtos ativos da lista, ordenados por nome, já com as listas de cada um. */
 export async function listarProdutos(): Promise<ComprasProduto[]> {
   const [{ data }, { data: vinculos }] = await Promise.all([
-    supabase.from('compras_produtos').select('*').eq('ativo', true).order('nome'),
-    supabase.from('compras_lista_itens').select('lista_id, produto_id'),
+    buscarTudo((de, ate) => supabase.from('compras_produtos').select('*').eq('ativo', true).order('nome').order('id').range(de, ate)),
+    buscarTudo((de, ate) => supabase.from('compras_lista_itens').select('lista_id, produto_id').order('lista_id').order('produto_id').range(de, ate)),
   ]);
 
   const porProduto: Record<string, string[]> = {};
@@ -36,9 +36,11 @@ export async function adicionarProduto(nome: string): Promise<ComprasProduto> {
   const limpo = nome.trim();
   if (!limpo) throw new Error('Informe o nome do produto.');
 
-  const { data: existentes } = await supabase
+  const { data: existentes } = await buscarTudo((de, ate) => supabase
     .from('compras_produtos')
-    .select('*');
+    .select('*')
+    .order('id')
+    .range(de, ate));
   const igual = (existentes ?? []).find(
     (p) => normalizar(p.nome) === normalizar(limpo)
   ) as ComprasProduto | undefined;
@@ -198,9 +200,12 @@ const unitario = (it: { valor: number; quantidade: number | null }) =>
 /** Último valor pago por produto (mais recente por data e registro),
  *  com a variação do unitário contra a compra anterior. */
 export async function ultimoValorPorProduto(): Promise<Record<string, UltimoValor>> {
-  const { data } = await supabase
+  // Paginado: cada compra soma vários itens, e a tabela passa de 1000 linhas cedo.
+  const { data } = await buscarTudo((de, ate) => supabase
     .from('compras_itens')
-    .select('produto_id, valor, quantidade, compras(data, created_at)');
+    .select('produto_id, valor, quantidade, compras(data, created_at)')
+    .order('id')
+    .range(de, ate));
 
   const itens = (data ?? []) as unknown as ItemComData[];
   // Mais recente primeiro: data desc, depois created_at desc.
@@ -284,7 +289,8 @@ export async function totalMensal(ano: number, mes: number): Promise<number> {
  * aprendidas (compras_apelidos), antes/depois da sugestão da IA.
  */
 export async function aplicarApelidos(itens: NfceItem[]): Promise<NfceItem[]> {
-  const { data } = await supabase.from('compras_apelidos').select('texto_cupom, produto_id');
+  const { data } = await buscarTudo<{ texto_cupom: string; produto_id: string }>((de, ate) =>
+    supabase.from('compras_apelidos').select('texto_cupom, produto_id').order('id').range(de, ate));
   const mapa = new Map<string, string>();
   for (const a of data ?? []) mapa.set(a.texto_cupom, a.produto_id);
 

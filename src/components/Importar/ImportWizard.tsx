@@ -5,16 +5,17 @@ import {
   Upload, FileText, ArrowRight, ArrowLeft, Check, AlertTriangle,
   Loader2, CheckCircle2, Copy, Ban, RotateCcw, ArrowLeftRight,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api-fetch';
-import { formatarMoeda, formatarData, calcularDataFatura } from '@/lib/dateUtils';
+import { formatarMoeda, formatarData, calcularDataFatura, isoData } from '@/lib/dateUtils';
 import { useMembros } from '@/lib/membros';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
 import {
-  lerCsv, detectarMapeamento, processarLinhas, normalizarTexto, parseData,
+  lerCsv, detectarMapeamento, processarLinhas, normalizarTexto, parseData, CAMPO_FITID, nomeParecido,
   type MapeamentoColunas, type LinhaImportada,
 } from '@/lib/csvImport';
 import { extrairContraparte } from '@/lib/contasInternas';
+import { pareceOfx, decodificarOfx, lerOfx } from '@/lib/ofx';
 import DateField from '@/components/ui/DateField';
 import type { Categoria, MetodoPagamento, OrigemReceita, RegraCategorizacao } from '@/types';
 
@@ -29,9 +30,10 @@ type TipoImportacao = 'extrato' | 'fatura' | null;
 
 // Suspeita de duplicata que NÃO foi pega pelo hash (ex: lançamento manual, que não tem hash).
 // 'regra' = determinística (valor + data próxima + descrição). 'ia' = desempate semântico.
+// 'fraca' = só valor e data batem, sem IA para desempatar: aviso para conferir.
 interface Suspeita {
   motivo: string;
-  origem: 'regra' | 'ia';
+  origem: 'regra' | 'ia' | 'fraca';
   existente: { descricao: string; valor: number; data: string; conta?: string };
 }
 
@@ -173,7 +175,7 @@ function DropdownSeletor({
                 key={o.id}
                 type="button"
                 onClick={() => { onSelecionar(o.id); setAberto(false); setBusca(''); }}
-                className={`w-full text-left text-xs px-3 py-3 sm:py-2 hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center gap-2 ${valor === o.id ? 'bg-[#B5ED7A]/10 text-[#131316] dark:text-[#B5ED7A] font-medium' : 'text-zinc-700 dark:text-[#B8B8B8]'}`}
+                className={`w-full text-left text-xs px-3 py-3 sm:py-2 hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center gap-2 ${valor === o.id ? 'bg-primary/10 text-[#131316] dark:text-primary font-medium' : 'text-zinc-700 dark:text-[#B8B8B8]'}`}
               >
                 <span className="truncate">{o.label}</span>
               </button>
@@ -188,7 +190,7 @@ function DropdownSeletor({
                 <button
                   type="button"
                   onClick={() => setCriando(true)}
-                  className="w-full text-left text-xs px-3 py-2 text-[#B5ED7A] hover:bg-[#B5ED7A]/5 font-medium flex items-center gap-1"
+                  className="w-full text-left text-xs px-3 py-2 text-primary hover:bg-primary/5 font-medium flex items-center gap-1"
                 >
                   <span>+</span> Criar novo
                 </button>
@@ -208,7 +210,7 @@ function DropdownSeletor({
                     onClick={handleCriar}
                     disabled={!novoNome.trim() || salvandoNovo}
                     className="text-xs px-2 py-1 rounded-lg text-[#131316] disabled:opacity-50"
-                    style={{ background: '#B5ED7A' }}
+                    style={{ background: 'rgb(var(--cor-primaria))' }}
                   >
                     {salvandoNovo ? '...' : 'OK'}
                   </button>
@@ -240,6 +242,9 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
   const [linhas, setLinhas] = useState<LinhaImportada[]>([]);
   const [processando, setProcessando] = useState(false);
   const [resultado, setResultado] = useState({ inseridas: 0, ignoradas: 0, regras: 0 });
+  // Saldo que o banco informa no OFX (LEDGERBAL). Gravado na conta ao concluir: é o saldo real.
+  const [saldoOfx, setSaldoOfx] = useState<{ valor: string; data: string } | null>(null);
+  const [saldoGravado, setSaldoGravado] = useState<{ valor: number; data: string } | null>(null);
   const [erroMsg, setErroMsg] = useState('');
   const [suspeitas, setSuspeitas] = useState<Record<number, Suspeita>>({});
   const [paresNaoChecados, setParesNaoChecados] = useState(0);
@@ -259,20 +264,27 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
       if (m) setMesFatura(`${m[1]}-${m[2]}`);
     }
 
-    const reader = new FileReader();
-    reader.onload = e => {
-      const texto = e.target?.result as string;
-      const { headers, linhas } = lerCsv(texto);
+    // Lido em bytes: o OFX de banco brasileiro costuma vir em Windows-1252, e o
+    // decodificador certo só se escolhe depois de ver o cabeçalho.
+    file.arrayBuffer().then(bytes => {
+      const inicio = new TextDecoder('latin1').decode(bytes.slice(0, 2000));
+      const ofx = pareceOfx(file.name, inicio);
+      // OFX vira as mesmas colunas Data/Descrição/Valor do CSV: o resto do fluxo é o mesmo.
+      const { headers, linhas, saldo } = ofx
+        ? lerOfx(decodificarOfx(bytes))
+        : { ...lerCsv(new TextDecoder('utf-8').decode(bytes)), saldo: null };
+      setSaldoOfx(saldo);
       if (!headers.length || !linhas.length) {
-        setErroMsg('Não consegui ler linhas desse arquivo. Confira se é um CSV válido.');
+        setErroMsg(ofx
+          ? 'Não encontrei lançamentos nesse OFX. Confira se o período exportado tem movimentação.'
+          : 'Não consegui ler linhas desse arquivo. Confira se é um CSV válido.');
         return;
       }
       setHeaders(headers);
       setLinhasCruas(linhas);
       setMapa(detectarMapeamento(headers));
       setEtapa('mapear');
-    };
-    reader.readAsText(file, 'utf-8');
+    });
   }
 
   // ---------------- Etapa 2 → 3: processar ----------------
@@ -290,8 +302,8 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
 
     // Período coberto por este arquivo. O fingerprint é `data|valor|descrição|conta`,
     // então só transações da MESMA conta dentro do MESMO período podem ter hash igual.
-    // Buscar só essa fatia (em vez do banco inteiro) evita o teto de 1000 linhas do
-    // PostgREST, que silenciosamente quebraria a deduplicação conforme a base cresce.
+    // Buscar só essa fatia (em vez do banco inteiro) e paginar evita o teto de 1000
+    // linhas do PostgREST, que silenciosamente quebraria a deduplicação.
     const datasArq = linhasCruas
       .map(l => parseData(l[mapa.data!] ?? ''))
       .filter((d): d is string => !!d)
@@ -299,29 +311,50 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
     const dataMinArq = datasArq[0];
     const dataMaxArq = datasArq[datasArq.length - 1];
 
-    let queryHashes = supabase
-      .from('transacoes')
-      .select('hash_importacao')
-      .eq('metodo_pagamento_id', contaId)
-      .not('hash_importacao', 'is', null);
-    if (dataMinArq && dataMaxArq) {
-      queryHashes = queryHashes.gte('data_transacao', dataMinArq).lte('data_transacao', dataMaxArq);
-    }
+    const queryHashes = buscarTudo((de, ate) => {
+      let q = supabase
+        .from('transacoes')
+        .select('hash_importacao')
+        .eq('metodo_pagamento_id', contaId)
+        .not('hash_importacao', 'is', null);
+      if (dataMinArq && dataMaxArq) q = q.gte('data_transacao', dataMinArq).lte('data_transacao', dataMaxArq);
+      return q.order('id').range(de, ate);
+    });
 
     // 1) Carrega hashes existentes (anti-duplicata), parcelas já inseridas, regras (auto-categoria)
     //    e termos de transferência aprendidos (marcados pelo usuário em imports anteriores)
-    const [{ data: existentes }, { data: parcelasExistentes }, { data: regras }, { data: termos }] = await Promise.all([
+    const [{ data: existentes }, { data: parcelasExistentes }, { data: regras }, { data: termos }, { data: receitasAntigas }] = await Promise.all([
       queryHashes,
-      supabase.from('transacoes')
+      buscarTudo((de, ate) => supabase.from('transacoes')
         .select('descricao, parcela_num, parcela_total, data_fatura')
         .eq('metodo_pagamento_id', contaId)
-        .not('parcela_num', 'is', null),
-      supabase.from('regras_categorizacao').select('*'),
+        .not('parcela_num', 'is', null)
+        .order('id')
+        .range(de, ate)),
+      // As regras crescem a cada importação: paginado para não perder as passadas de 1000.
+      buscarTudo((de, ate) => supabase.from('regras_categorizacao').select('*').order('id').range(de, ate)),
       supabase.from('transferencia_termos').select('termo'),
+      // memória das receitas: mesma descrição → mesma origem da última vez
+      supabase.from('transacoes').select('descricao, origem_receita_id')
+        .not('origem_receita_id', 'is', null)
+        .order('data_transacao', { ascending: false })
+        .limit(1000),
     ]);
     const termosTransferencia = (termos ?? []).map(t => t.termo as string);
 
     const hashSet = new Set((existentes ?? []).map(r => r.hash_importacao as string));
+
+    // FITIDs já gravados nesta conta (só OFX traz). Consulta à parte: num banco que
+    // ainda não rodou o schema.sql novo, a coluna falta e só esta camada se perde.
+    // Mesmo período do arquivo, como os hashes: uma lista de FITIDs na URL estouraria o tamanho.
+    const fitidSet = new Set<string>();
+    if (linhasCruas.some(l => l[CAMPO_FITID]) && dataMinArq && dataMaxArq) {
+      const { data: comFitid } = await buscarTudo((de, ate) => supabase.from('transacoes')
+        .select('fitid').eq('metodo_pagamento_id', contaId).not('fitid', 'is', null)
+        .gte('data_transacao', dataMinArq).lte('data_transacao', dataMaxArq)
+        .order('id').range(de, ate));
+      for (const r of comFitid ?? []) fitidSet.add(r.fitid as string);
+    }
 
     // Índice de parcelas pré-geradas: "descricaoNorm|num|total|aaaa-mm" → true
     const parcelasIdx = new Set(
@@ -336,7 +369,8 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
       mapa as MapeamentoColunas,
       contaId,
       hashSet,
-      termosTransferencia
+      termosTransferencia,
+      fitidSet,
     );
 
     // 3) Se fatura do cartão, inverter sinal: cobranças (positivo CSV) → despesa (negativo); extornos (negativo CSV) → receita (positivo)
@@ -365,8 +399,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
           let dataFatura = linha.dataTransacao;
           if (metodo?.tipo === 'cartao_credito' && metodo.dia_fechamento) {
             const [y, mo, d] = linha.dataTransacao.split('-').map(Number);
-            dataFatura = calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento)
-              .toISOString().split('T')[0];
+            dataFatura = isoData(calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento));
           }
           if (linha.parcelaNum > 1) {
             const [fy, fm] = dataFatura.split('-').map(Number);
@@ -379,7 +412,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         }
 
         const chave = `${linha.descricaoNorm}|${linha.parcelaNum}|${linha.parcelaTotal}|${mesChave}`;
-        if (linha.duplicada) {
+        if (linha.duplicada && !(linha.fitid && fitidSet.has(linha.fitid))) {
           // Hash bateu em algo no banco — verifica se é realmente ESTA parcela+mês.
           // Se não encontrar no índice, a colisão foi com parcela de número diferente → não é duplicata.
           if (!parcelasIdx.has(chave)) {
@@ -396,17 +429,31 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
       }
     }
 
-    // 4) Auto-categorização por regras (termo contido na descrição)
-    const regrasList = (regras ?? []) as RegraCategorizacao[];
+    // 4) Auto-categorização por regras (termo contido na descrição).
+    // A mais específica vence: com "ifood" e "ifood mercado", o termo mais longo
+    // decide. Pela ordem do id (UUID) o vencedor era sorteio.
+    const regrasList = ((regras ?? []) as RegraCategorizacao[])
+      .map(r => ({ ...r, termo_busca: normalizarTexto(r.termo_busca) }))
+      .sort((a, b) => b.termo_busca.length - a.termo_busca.length);
     for (const linha of processadas) {
       for (const regra of regrasList) {
-        const termo = normalizarTexto(regra.termo_busca);
+        const termo = regra.termo_busca;
         if (termo && linha.descricaoNorm.includes(termo)) {
           linha.categoriaId = regra.categoria_id_sugerida;
           linha.origemCategoria = 'regra';
           break;
         }
       }
+    }
+
+    // 4b) Origem das receitas pelo histórico (a mais recente vence)
+    const origemPorDesc = new Map<string, string>();
+    for (const r of receitasAntigas ?? []) {
+      const norm = normalizarTexto(r.descricao as string);
+      if (!origemPorDesc.has(norm)) origemPorDesc.set(norm, r.origem_receita_id as string);
+    }
+    for (const linha of processadas) {
+      if (linha.valor >= 0) linha.origemReceita = origemPorDesc.get(linha.descricaoNorm) ?? null;
     }
 
     // 5) Sugestão de categoria via IA para transações sem regra
@@ -453,7 +500,6 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
             console.error('[ImportWizard] Falha na sugestão IA (batch):', res.status, JSON.stringify(errData).slice(0, 1000));
           } else {
             const { sugestoes } = await res.json() as { sugestoes: { i: number; categoria_id?: string }[] };
-            console.log('[ImportWizard] Sugestões IA recebidas:', sugestoes);
             for (const s of sugestoes ?? []) {
               if (s.i == null || !s.categoria_id) continue;
               if (!categorias.some(c => c.id === s.categoria_id)) {
@@ -481,8 +527,10 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
 
     // 6) Possíveis duplicatas que o hash NÃO pega (ex: lançamento manual por foto/chat,
     //    que é gravado sem hash_importacao). Duas camadas:
-    //    (a) determinística — valor + data próxima + descrição. Sem IA, sem custo.
+    //    (a) determinística — valor + data próxima + descrição igual, contida ou com
+    //        palavra em comum (nomeParecido). Sem IA, sem custo.
     //    (b) IA — só desempata o que sobrou (valor/data batem mas a descrição difere).
+    //        Sem chave de IA, o que sobrou com data até 1 dia vira aviso fraco.
     const novasSuspeitas: Record<number, Suspeita> = {};
     let naoChecados = 0;
     try {
@@ -495,11 +543,13 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         // Sem filtro de conta de propósito: o hash inclui o metodo_pagamento_id, então
         // o mesmo extrato importado na conta errada passa batido pela deduplicação por hash.
         // Aqui é a única camada que enxerga esse caso.
-        const { data: transacoesExistentes } = await supabase
+        const { data: transacoesExistentes } = await buscarTudo((de, ate) => supabase
           .from('transacoes')
           .select('descricao, valor, data_transacao, metodo_pagamento_id')
           .gte('data_transacao', dMin.toISOString().split('T')[0])
-          .lte('data_transacao', dMax.toISOString().split('T')[0]);
+          .lte('data_transacao', dMax.toISOString().split('T')[0])
+          .order('id')
+          .range(de, ate));
 
         if (transacoesExistentes && transacoesExistentes.length > 0) {
           const centavos = (v: number) => Math.round(Math.abs(v) * 100);
@@ -523,17 +573,20 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
             if (!candidatos.length) continue;
 
             // (a) descrição também bate → duplicata quase certa, sem precisar de IA
-            const exato = candidatos.find(t => {
+            const mesmaDescricao = (t: { descricao: string }) => {
               const tn = normalizarTexto(t.descricao);
               return tn === l.descricaoNorm || tn.includes(l.descricaoNorm) || l.descricaoNorm.includes(tn);
-            });
+            };
+            const igual = candidatos.find(mesmaDescricao);
+            const exato = igual ?? candidatos.find(t => nomeParecido(t.descricao, l.descricao));
             if (exato) {
               const outraConta = exato.metodo_pagamento_id !== contaId;
+              const nome = igual ? 'mesma descrição' : 'nome parecido';
               novasSuspeitas[i] = {
                 origem: 'regra',
                 motivo: (diasEntre(exato.data_transacao, l.dataTransacao) === 0
-                  ? 'Mesmo valor, mesma data e mesma descrição'
-                  : 'Mesmo valor e mesma descrição, data próxima')
+                  ? `Mesmo valor, mesma data e ${nome}`
+                  : `Mesmo valor e ${nome}, data próxima`)
                   + (outraConta ? ' — lançada em OUTRA conta' : ''),
                 existente: {
                   descricao: exato.descricao,
@@ -576,7 +629,14 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               body: JSON.stringify({ pares: lote }),
             });
             if (!res.ok) continue;
-            const { suspeitos } = await res.json();
+            const { suspeitos, semIA } = await res.json();
+            if (semIA) {
+              for (const par of lote) {
+                if (diasEntre(par.existente.data, par.novo.data) > 1) continue;
+                novasSuspeitas[par.indice] = { origem: 'fraca', motivo: 'Mesmo valor e data, mas outro nome. Confira', existente: par.existente };
+              }
+              continue;
+            }
             for (const s of suspeitos ?? []) {
               const par = lote.find(p => p.indice === s.indice);
               if (!par) continue;
@@ -610,8 +670,10 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
   }
 
   function setOrigemReceita(idx: number, origemId: string) {
+    // propaga para as outras entradas com a mesma descrição ainda sem origem
     setLinhas(prev => prev.map((l, i) =>
-      i === idx ? { ...l, origemReceita: origemId || null } : l
+      i === idx || (origemId && !l.origemReceita && l.valor >= 0 && l.descricaoNorm === prev[idx].descricaoNorm)
+        ? { ...l, origemReceita: origemId || null } : l
     ));
   }
 
@@ -665,7 +727,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         }
         if (metodo?.tipo === 'cartao_credito' && metodo.dia_fechamento) {
           const [y, mo, d] = dataTransacao.split('-').map(Number);
-          return calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento).toISOString().split('T')[0];
+          return isoData(calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento));
         }
         return dataTransacao;
       }
@@ -703,6 +765,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
           criado_por: criadoPor || nomes[0],
           hash_importacao: hash,
           origem_importacao: nomeArquivo,
+          ...(l.fitid ? { fitid: l.fitid } : {}),
           parcela_num: l.parcelaNum ?? null,
           parcela_total: l.parcelaTotal ?? null,
           grupo_parcela: (l.parcelaNum && l.parcelaTotal) ? l.fingerprint : null,
@@ -750,13 +813,21 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         }
       }
       if (parcFuturas.length) {
-        const { data: existParcHashes } = await supabase
-          .from('transacoes')
-          .select('hash_importacao')
-          .in('hash_importacao', parcFuturas.map(p => p.hash_importacao));
-        const hashsJaExistem = new Set((existParcHashes ?? []).map(r => r.hash_importacao as string));
+        // Em blocos: a lista de hashes vai no endereço da requisição, e centenas de parcelas
+        // estouravam o tamanho — a checagem falhava e a gravação das parcelas também.
+        const hashsJaExistem = new Set<string>();
+        let falhou = false;
+        for (let i = 0; i < parcFuturas.length; i += 50) {
+          const { data, error } = await supabase
+            .from('transacoes')
+            .select('hash_importacao')
+            .in('hash_importacao', parcFuturas.slice(i, i + 50).map(p => p.hash_importacao));
+          if (error) falhou = true;
+          for (const r of data ?? []) hashsJaExistem.add(r.hash_importacao as string);
+        }
         const parcNovas = parcFuturas.filter(p => !hashsJaExistem.has(p.hash_importacao!));
-        if (parcNovas.length) await supabase.from('transacoes').insert(parcNovas);
+        if (!falhou && parcNovas.length) falhou = !!(await supabase.from('transacoes').insert(parcNovas)).error;
+        if (falhou) setErroMsg('Os lançamentos foram salvos, mas as parcelas dos próximos meses não. Elas entram normalmente quando você importar a fatura de cada mês.');
       }
 
       // auto-aprendizado: salva regras das categorizadas manualmente ou confirmadas pela IA
@@ -794,6 +865,20 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         total_inseridas: inseridas,
         total_ignoradas: linhas.length - inseridas,
       });
+
+      // Saldo da conta: só para conta comum (no cartão o OFX traz a fatura) e só se
+      // for mais novo que o guardado, para um extrato antigo não voltar o saldo.
+      setSaldoGravado(null);
+      const saldoValor = saldoOfx ? Number(saldoOfx.valor.replace(',', '.')) : NaN;
+      if (saldoOfx?.data && Number.isFinite(saldoValor) && metodos.find(m => m.id === contaId)?.tipo === 'a_vista') {
+        const { data: gravou } = await supabase
+          .from('metodos_pagamento')
+          .update({ saldo_banco: saldoValor, saldo_banco_em: saldoOfx.data })
+          .eq('id', contaId)
+          .or(`saldo_banco_em.is.null,saldo_banco_em.lte.${saldoOfx.data}`)
+          .select('id');
+        if (gravou?.length) setSaldoGravado({ valor: saldoValor, data: saldoOfx.data });
+      }
 
       setResultado({ inseridas, ignoradas: linhas.length - inseridas, regras: regrasUnicas.length });
       setEtapa('concluido');
@@ -841,7 +926,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               <span className={`w-6 h-6 rounded-full flex items-center justify-center font-medium ${
                 ativo ? 'text-[#131316]' : 'bg-zinc-200 dark:bg-white/5 text-zinc-500 dark:text-[#888]'
               }`}
-              style={ativo ? { background: '#B5ED7A' } : {}}
+              style={ativo ? { background: 'rgb(var(--cor-primaria))' } : {}}
               >{i + 1}</span>
               <span className={ativo ? "text-zinc-900 dark:text-white" : "text-zinc-400 dark:text-[#555]"}>{labels[i]}</span>
               {i < 3 && <span className="w-6 h-px bg-zinc-300" />}
@@ -866,7 +951,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               onClick={() => setTipoImportacao('extrato')}
               className={`card p-5 text-left transition-all border-2 ${
                 tipoImportacao === 'extrato'
-                  ? 'border-[#B5ED7A]/50 dark:bg-[#B5ED7A]/5'
+                  ? 'border-primary/50 dark:bg-primary/5'
                   : 'border-transparent hover:border-zinc-300 dark:hover:border-white/10'
               }`}
             >
@@ -874,7 +959,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
                 <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
                   tipoImportacao === 'extrato' ? 'text-[#131316]' : 'bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-[#888]'
                 }`}
-                style={tipoImportacao === 'extrato' ? { background: '#B5ED7A' } : {}}>
+                style={tipoImportacao === 'extrato' ? { background: 'rgb(var(--cor-primaria))' } : {}}>
                   <FileText size={16} />
                 </div>
                 <p className="font-medium text-zinc-900 dark:text-white text-sm">Extrato Bancário</p>
@@ -887,7 +972,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               onClick={() => setTipoImportacao('fatura')}
               className={`card p-5 text-left transition-all border-2 ${
                 tipoImportacao === 'fatura'
-                  ? 'border-[#B5ED7A]/50 dark:bg-[#B5ED7A]/5'
+                  ? 'border-primary/50 dark:bg-primary/5'
                   : 'border-transparent hover:border-zinc-300 dark:hover:border-white/10'
               }`}
             >
@@ -895,7 +980,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
                 <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
                   tipoImportacao === 'fatura' ? 'text-[#131316]' : 'bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-[#888]'
                 }`}
-                style={tipoImportacao === 'fatura' ? { background: '#B5ED7A' } : {}}>
+                style={tipoImportacao === 'fatura' ? { background: 'rgb(var(--cor-primaria))' } : {}}>
                   <FileText size={16} />
                 </div>
                 <p className="font-medium text-zinc-900 dark:text-white text-sm">Fatura do Cartão</p>
@@ -909,8 +994,8 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
             <div
               className={`card border-2 border-dashed p-10 text-center cursor-pointer transition-colors ${
                 tipoImportacao === 'fatura'
-                  ? 'border-[#B5ED7A]/30 hover:border-[#B5ED7A]/50'
-                  : 'border-zinc-300 dark:border-white/10 hover:border-[#B5ED7A]/50'
+                  ? 'border-primary/30 hover:border-primary/50'
+                  : 'border-zinc-300 dark:border-white/10 hover:border-primary/50'
               }`}
               onClick={() => inputRef.current?.click()}
               onDragOver={e => e.preventDefault()}
@@ -919,16 +1004,16 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               <input
                 ref={inputRef}
                 type="file"
-                accept=".csv,.txt,text/csv,text/plain,text/comma-separated-values,application/csv,application/vnd.ms-excel"
+                accept=".csv,.ofx,.txt,text/csv,text/plain,text/comma-separated-values,application/csv,application/vnd.ms-excel,application/x-ofx"
                 className="hidden"
                 onChange={e => e.target.files?.[0] && handleArquivo(e.target.files[0])}
               />
-              <Upload size={32} className={`mx-auto mb-3 ${tipoImportacao === 'fatura' ? 'text-[#B5ED7A]/70' : 'text-zinc-400 dark:text-[#888]'}`} />
-              <p className="text-zinc-800 dark:text-white font-medium">Arraste o CSV ou clique para selecionar</p>
+              <Upload size={32} className={`mx-auto mb-3 ${tipoImportacao === 'fatura' ? 'text-primary/70' : 'text-zinc-400 dark:text-[#888]'}`} />
+              <p className="text-zinc-800 dark:text-white font-medium">Arraste o CSV ou OFX, ou clique para selecionar</p>
               <p className="text-zinc-500 text-sm mt-1">
                 {tipoImportacao === 'fatura'
-                  ? 'Fatura do cartão de crédito em CSV'
-                  : 'Extrato bancário em CSV'}
+                  ? 'Fatura do cartão de crédito em CSV ou OFX'
+                  : 'Extrato bancário em CSV ou OFX'}
               </p>
             </div>
           )}
@@ -939,7 +1024,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
       {etapa === 'mapear' && (
         <div className="space-y-5">
           <div className="card p-5 flex items-center gap-3">
-            <FileText size={18} className="text-[#B5ED7A]" />
+            <FileText size={18} className="text-primary" />
             <div className="flex-1">
               <p className="text-sm font-medium text-zinc-900 dark:text-white">{nomeArquivo}</p>
               <p className="text-xs text-zinc-500">{linhasCruas.length} linhas detectadas</p>
@@ -1061,7 +1146,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         <div className="space-y-4">
           {/* Badge de tipo */}
           {tipoImportacao === 'fatura' && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#B5ED7A]/5 border border-[#B5ED7A]/20 text-[#131316] dark:text-[#B5ED7A] text-xs">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/5 border border-primary/20 text-[#131316] dark:text-primary text-xs">
               <FileText size={13} />
               <span>Importando como <strong>Fatura do Cartão</strong> — todos os lançamentos são despesas, exceto extornos (valores positivos).</span>
             </div>
@@ -1136,7 +1221,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
                       type="checkbox"
                       checked={l.incluir}
                       onChange={() => toggleIncluir(idx)}
-                      className="w-4 h-4 rounded accent-[#B5ED7A] shrink-0 order-1"
+                      className="w-4 h-4 rounded accent-primary shrink-0 order-1"
                     />
                     <div className="w-20 text-xs text-zinc-500 shrink-0 order-2">{formatarData(l.dataTransacao)}</div>
                     <div className="order-5 w-full sm:order-3 sm:w-auto sm:flex-1 min-w-0 group/desc relative">
@@ -1149,14 +1234,14 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
                         )}
                         {suspeitas[idx] && !l.duplicada && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 shrink-0">
-                            <AlertTriangle size={9} /> Poss. duplicata{suspeitas[idx].origem === 'ia' ? ' (IA)' : ''}
+                            <AlertTriangle size={9} /> Poss. duplicata{suspeitas[idx].origem === 'ia' ? ' (IA)' : suspeitas[idx].origem === 'fraca' ? ' (conferir)' : ''}
                           </span>
                         )}
                         {tipoImportacao === 'fatura' && isEntrada && (
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">Extorno</span>
                         )}
                         {l.parcelaNum && l.parcelaTotal && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#B5ED7A]/10 text-[#131316] dark:text-[#B5ED7A] shrink-0 tabular-nums">
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-[#131316] dark:text-primary shrink-0 tabular-nums">
                             {l.parcelaNum}/{l.parcelaTotal}
                           </span>
                         )}
@@ -1203,7 +1288,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
                         corVazia="border-rose-500/30 text-rose-500 dark:text-rose-400 bg-transparent dark:bg-white/5"
                         corSelecionada={
                           l.origemCategoria === 'regra'
-                            ? 'border-[#B5ED7A]/40 text-[#131316] bg-[#B5ED7A]/10 dark:text-[#B5ED7A] dark:bg-[#B5ED7A]/5'
+                            ? 'border-primary/40 text-[#131316] bg-primary/10 dark:text-primary dark:bg-primary/5'
                             : l.origemCategoria === 'ia'
                               ? 'border-blue-400/40 text-blue-700 bg-blue-50 dark:text-blue-300 dark:bg-blue-500/10'
                               : 'border-zinc-300 dark:border-white/20 text-zinc-800 dark:text-white bg-zinc-50 dark:bg-white/5'
@@ -1270,10 +1355,17 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               <p className="text-xs text-zinc-500">ignoradas</p>
             </div>
             <div>
-              <p className="text-2xl font-bold text-[#B5ED7A]">{resultado.regras}</p>
+              <p className="text-2xl font-bold text-primary">{resultado.regras}</p>
               <p className="text-xs text-zinc-500">regras aprendidas</p>
             </div>
           </div>
+          {erroMsg && <p className="text-sm text-red-600">{erroMsg}</p>}
+          {saldoGravado && (
+            <p className="text-sm text-zinc-600 dark:text-[#B8B8B8]">
+              Saldo da conta informado pelo banco em {saldoGravado.data.split('-').reverse().join('/')}:{' '}
+              <strong className="text-zinc-900 dark:text-white">{formatarMoeda(saldoGravado.valor)}</strong>. Aparece no Início.
+            </p>
+          )}
           <button onClick={recomecar} className="btn-primary inline-flex items-center gap-2 mx-auto">
             <RotateCcw size={15} /> Importar outro arquivo
           </button>

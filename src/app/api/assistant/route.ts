@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/api-auth';
 import { getTermosTransferencia } from '@/lib/termos-transferencia';
 import { extrairJson } from '@/lib/extrair-json';
 import { acharRecorrentes, formatarParaPrompt, normalizar } from '@/lib/recorrentes';
+import { hojeISO, dataPlausivel } from '@/lib/dateUtils';
 
 interface MensagemChat {
   role: 'user' | 'assistant';
@@ -93,7 +94,7 @@ export async function POST(req: NextRequest) {
 
     const { nomePessoa1, nomePessoa2 } = await getGeneralConfig();
     const contasInternas = await getTermosTransferencia();
-    const hoje = new Date().toISOString().split('T')[0];
+    const hoje = hojeISO();
     const nomeMes = new Date(contexto.ano, contexto.mes - 1, 1).toLocaleString('pt-BR', { month: 'long' });
     const totalGastos = contexto.resumo.totalFixos + contexto.resumo.totalVariaveis + contexto.resumo.totalFaturasCartao;
 
@@ -228,6 +229,9 @@ ${contasInternas.length ? `- CONTAS PRÓPRIAS DO USUÁRIO: ${contasInternas.join
 
     if (parsed.tipo === 'proposta_transacao' && parsed.proposta) {
       const p = parsed.proposta;
+      if (p.tipo !== 'despesa' && p.tipo !== 'receita') {
+        return NextResponse.json({ tipo: 'precisa_info', conteudo: 'Foi um gasto ou uma entrada?' });
+      }
       const categoria_id = p.tipo === 'despesa' ? acharId(contexto.categorias, p.categoria) : null;
       // Vale para os dois tipos: na despesa é por onde saiu, na receita é onde caiu.
       const metodo_pagamento_id = acharId(contexto.metodos, p.metodo);
@@ -249,7 +253,9 @@ ${contasInternas.length ? `- CONTAS PRÓPRIAS DO USUÁRIO: ${contasInternas.join
       }
 
       const descricao = (p.descricao ?? '').trim() || 'Transação';
-      const data = p.data || hoje;
+      // Data que não existe ou cai longe de hoje é invenção da IA: vale hoje, com aviso.
+      const dataOk = dataPlausivel(p.data);
+      const data = dataOk ? p.data : hoje;
 
       // Mesma descrição e mesmo valor a até 3 dias de distância: provável relançamento.
       const chave = normalizar(descricao);
@@ -259,7 +265,8 @@ ${contasInternas.length ? `- CONTAS PRÓPRIAS DO USUÁRIO: ${contasInternas.join
         Math.abs(new Date(t.data).getTime() - new Date(data).getTime()) <= 3 * 864e5
       );
 
-      const conteudo = parsed.conteudo ?? (p.tipo === 'despesa' ? 'Registrar esta despesa?' : 'Registrar esta receita?');
+      const conteudo = (dataOk || !p.data ? '' : '⚠️ Não entendi a data, usei hoje: confira. ')
+        + (parsed.conteudo ?? (p.tipo === 'despesa' ? 'Registrar esta despesa?' : 'Registrar esta receita?'));
 
       return NextResponse.json({
         tipo: 'proposta_transacao',

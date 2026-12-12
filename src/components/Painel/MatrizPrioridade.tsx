@@ -41,7 +41,7 @@ function Comparativo({ atual, anterior }: { atual: number; anterior: number | un
   // inventado, não uma medida real de variação — melhor rotular como novo.
   const rotuloPct = anterior !== 0 ? `${((Math.abs(diff) / Math.abs(anterior)) * 100).toFixed(0)}%` : 'novo';
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[10px] font-medium ${subiu ? 'text-rose-400' : 'text-[#B5ED7A]'}`}>
+    <span className={`inline-flex items-center gap-0.5 text-[10px] font-medium ${subiu ? 'text-rose-600 dark:text-rose-400' : 'text-primary'}`}>
       {subiu ? <TrendingUp size={9} /> : <TrendingDown size={9} />}
       {rotuloPct} · {subiu ? '+' : '−'}{moeda(Math.abs(diff))}
     </span>
@@ -59,7 +59,7 @@ const LEITURA: Record<string, string> = {
 };
 
 function corDa(prioridade: string) {
-  return PRIORIDADES.find(p => p.id === prioridade)?.cor ?? '#94a3b8';
+  return PRIORIDADES.find(p => p.id === prioridade)?.cor ?? 'rgb(var(--cor-neutra))';
 }
 
 /** Intensidade do fundo proporcional ao peso da célula, para achar o maior sem ler número. */
@@ -97,7 +97,7 @@ export default function MatrizPrioridade({ matriz, matrizAnterior, rotuloMes }: 
     <div className="flex items-start justify-between gap-4 mb-5">
       <div className="flex items-center gap-2.5">
         <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5">
-          <Grid2x2 size={15} className="text-zinc-600 dark:text-[#B5ED7A]" />
+          <Grid2x2 size={15} className="text-zinc-600 dark:text-primary" />
         </span>
         <div>
           <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white leading-tight">

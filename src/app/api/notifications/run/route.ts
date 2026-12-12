@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
   const token = req.headers.get('Authorization')?.replace('Bearer ', '');
   // Segredo ausente nunca autoriza: sem isso, uma instalação recém-criada (sem
   // chaves geradas) aceitaria qualquer requisição sem Authorization.
-  if (!pushCfg.cronSecret || !token || token !== pushCfg.cronSecret) {
+  if (!token || !pushCfg.cronSecrets.includes(token)) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 

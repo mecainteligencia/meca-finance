@@ -1,15 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { Plus, Loader2, Pencil, Trash2, X, Check, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CreditCard } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatarMoeda, parcelaAtiva, labelParcela } from '@/lib/dateUtils';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
 import type { Categoria, MetodoPagamento } from '@/types';
-import { confirmar } from '@/components/ui/confirmar';
+import { confirmar, falhou } from '@/components/ui/confirmar';
 import RecorrentesNaoAgendadas from './RecorrentesNaoAgendadas';
 import VincularLancamentosModal from './VincularLancamentosModal';
 import { recomputarValorPago, pagamentosVinculados } from '@/lib/pagamentos';
+import { useTelaGrande } from '@/lib/useTelaGrande';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 type TipoConta = 'fixo' | 'variavel' | 'fatura_cartao';
@@ -150,7 +151,7 @@ function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, sa
   const herdado = resumoHerdado(form, categorias, metodos);
 
   return (
-    <div className="rounded-xl p-5 border border-[#B5ED7A]/20 dark:bg-[#B5ED7A]/5 space-y-4">
+    <div className="rounded-xl p-5 border border-primary/20 dark:bg-primary/5 space-y-4">
       <div className="flex gap-3">
         <div className="flex-1">
           <label className="label">Conta / Categoria</label>
@@ -160,7 +161,7 @@ function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, sa
             {categorias.map(c => <option key={c.id} value={c.id}>{rotuloCategoria(c, mostrarEmojis)}</option>)}
           </select>
           {herdado.length > 0 && (
-            <p className="text-[11px] text-[#5a7d2a] dark:text-[#B5ED7A] mt-1">
+            <p className="text-[11px] text-[#5a7d2a] dark:text-primary mt-1">
               Vem do cadastro da categoria: {herdado.join(' · ')}. Dá para ajustar abaixo.
             </p>
           )}
@@ -268,6 +269,7 @@ function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, sa
 
 // ── Componente principal ─────────────────────────────────────────────────────
 export default function PaymentCalendar() {
+  const telaGrande = useTelaGrande();
   const hoje = new Date();
   const ANO_ATUAL = hoje.getFullYear();
   const MES_ATUAL = hoje.getMonth() + 1;
@@ -417,9 +419,9 @@ export default function PaymentCalendar() {
     if (pg?.pago) {
       setToggling(`${conta.id}-${mes}`);
       await definirVinculos(pg.id, []);
-      await supabase.from('pagamentos_mensais').update({
+      if (await falhou(await supabase.from('pagamentos_mensais').update({
         pago: false, pago_em: null, valor_pago: null,
-      }).eq('id', pg.id);
+      }).eq('id', pg.id), 'desmarcar')) return setToggling(null);
       setPagamentos(prev => ({
         ...prev,
         [conta.id]: { ...prev[conta.id], [mes]: { ...pg, pago: false, valor_pago: null } },
@@ -450,15 +452,17 @@ export default function PaymentCalendar() {
     // Precisa da linha gravada antes de prender os lançamentos: o vínculo aponta para ela.
     let pagamentoId = pg?.id;
     if (pg) {
-      await supabase.from('pagamentos_mensais').update(campos).eq('id', pg.id);
+      if (await falhou(await supabase.from('pagamentos_mensais').update(campos).eq('id', pg.id), 'marcar como pago')) return setToggling(null);
       setPagamentos(prev => ({
         ...prev,
         [conta.id]: { ...prev[conta.id], [mes]: { ...pg, ...campos } },
       }));
     } else {
-      const { data } = await supabase.from('pagamentos_mensais')
+      const r = await supabase.from('pagamentos_mensais')
         .insert({ conta_id: conta.id, ano, mes, ...campos })
         .select().single();
+      if (await falhou(r, 'marcar como pago')) return setToggling(null);
+      const data = r.data;
       if (data) {
         pagamentoId = (data as PagamentoMensal).id;
         setPagamentos(prev => ({
@@ -516,16 +520,18 @@ export default function PaymentCalendar() {
       mes_inicio: mesInicio,
       ano_inicio: anoInicio,
     };
-    if (editando === 'novo') await supabase.from('contas_agendadas').insert(payload);
-    else if (editando) await supabase.from('contas_agendadas').update(payload).eq('id', editando);
+    const erro = await falhou(editando === 'novo'
+      ? await supabase.from('contas_agendadas').insert(payload)
+      : await supabase.from('contas_agendadas').update(payload).eq('id', editando!));
     setSalvando(false);
+    if (erro) return;
     cancelar();
     await carregar();
   }
 
   async function excluir(id: string) {
     if (!await confirmar('Excluir esta conta?')) return;
-    await supabase.from('contas_agendadas').delete().eq('id', id);
+    await falhou(await supabase.from('contas_agendadas').delete().eq('id', id), 'excluir');
     await carregar();
   }
 
@@ -558,7 +564,7 @@ export default function PaymentCalendar() {
   const numCols = 1 + mesesVisiveis.length * 2;
 
   if (loading) {
-    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" /></div>;
   }
 
   // ── Linha de conta ────────────────────────────────────────────────────────
@@ -579,7 +585,7 @@ export default function PaymentCalendar() {
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">
-                {isFatura && <CreditCard size={11} className="text-sky-400 shrink-0" />}
+                {isFatura && <CreditCard size={11} className="text-sky-600 dark:text-sky-400 shrink-0" />}
                 <p className={`text-sm font-medium truncate ${
                   dimmed ? 'line-through text-zinc-400 dark:text-zinc-400' : 'text-zinc-800 dark:text-zinc-200'
                 }`}>
@@ -587,15 +593,15 @@ export default function PaymentCalendar() {
                 </p>
                 {upcoming && (
                   <span className="shrink-0 text-[10px] font-semibold
-                                   bg-zinc-700/50 text-zinc-400
+                                   bg-zinc-200 dark:bg-zinc-700/50 text-zinc-500 dark:text-zinc-400
                                    px-1.5 py-0.5 rounded-full whitespace-nowrap">
                     próx.
                   </span>
                 )}
                 {temParcelas && (
                   <span className="shrink-0 text-[10px] font-semibold
-                                   bg-[#B5ED7A]/10 dark:bg-[#B5ED7A]/15
-                                   text-[#131316] dark:text-[#B5ED7A]
+                                   bg-primary/10 dark:bg-primary/15
+                                   text-[#131316] dark:text-primary
                                    px-1.5 py-0.5 rounded-full">
                     {labelParcela(conta, ano, MES_REF) ?? `${conta.total_parcelas}x`}
                   </span>
@@ -604,10 +610,10 @@ export default function PaymentCalendar() {
               <p className="text-xs text-zinc-400 dark:text-zinc-400">
                 Dia {conta.dia_vencimento}
                 {conta.valor_previsto && ` · ${formatarMoeda(conta.valor_previsto)}`}
-                {isFatura && <span className="ml-1 text-sky-400/70">· fatura</span>}
+                {isFatura && <span className="ml-1 text-sky-600/70 dark:text-sky-400/70">· fatura</span>}
               </p>
             </div>
-            <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <div className="flex gap-0.5 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity shrink-0">
               <button onClick={() => abrirEdicao(conta)}
                 className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700
                            text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200
@@ -635,7 +641,7 @@ export default function PaymentCalendar() {
           const parcelaLabel = labelParcela(conta, ano, mes);
 
           const colBg = isAtual
-            ? 'bg-[#B5ED7A]/5 dark:bg-[#B5ED7A]/[0.04]'
+            ? 'bg-primary/5 dark:bg-primary/[0.04]'
             : '';
 
           return (
@@ -660,7 +666,7 @@ export default function PaymentCalendar() {
                                   transition-all duration-150 active:scale-90 disabled:opacity-50
                                   ${isPg
                                     ? 'bg-emerald-500 border-emerald-500 dark:bg-emerald-500 dark:border-emerald-500'
-                                    : 'bg-transparent border-zinc-300 dark:border-zinc-600 hover:border-[#B5ED7A] dark:hover:border-[#B5ED7A]'
+                                    : 'bg-transparent border-zinc-300 dark:border-zinc-600 hover:border-primary dark:hover:border-primary'
                                   }`}
                     >
                       {isToggling
@@ -671,7 +677,7 @@ export default function PaymentCalendar() {
                       }
                     </button>
                     {parcelaLabel && (
-                      <span className="text-[8px] text-[#B5ED7A]/70 tabular-nums leading-none">
+                      <span className="text-[8px] text-primary/70 tabular-nums leading-none">
                         {parcelaLabel}
                       </span>
                     )}
@@ -791,7 +797,8 @@ export default function PaymentCalendar() {
         </div>
       ) : (
         <>
-          {/* ── Desktop: duas colunas ── */}
+          {/* ── Desktop: duas colunas ── (só um dos blocos é montado: a lista inteira ia duas vezes para a tela) */}
+          {telaGrande === true && (
           <div className="hidden lg:grid grid-cols-[200px_1fr] gap-5 items-start">
             {/* Coluna esquerda: cards */}
             <div className="flex flex-col gap-3">
@@ -843,7 +850,7 @@ export default function PaymentCalendar() {
                           className={`px-2 py-2.5 text-center text-xs font-semibold uppercase tracking-wider
                                       border-r border-zinc-200 dark:border-zinc-700/60 ${
                             isAtual
-                              ? 'bg-[#B5ED7A]/5 dark:bg-[#B5ED7A]/10 text-[#131316] dark:text-[#B5ED7A]'
+                              ? 'bg-primary/5 dark:bg-primary/10 text-[#131316] dark:text-primary'
                               : 'text-zinc-500 dark:text-zinc-400'
                           }`}>
                           {m}
@@ -860,7 +867,7 @@ export default function PaymentCalendar() {
                           <th key={`v${mi}`}
                             className={`px-2 py-1.5 text-center text-[10px] font-medium
                                         text-zinc-400 dark:text-zinc-500 ${
-                              isAtual ? 'bg-[#B5ED7A]/5 dark:bg-[#B5ED7A]/[0.04]' : ''
+                              isAtual ? 'bg-primary/5 dark:bg-primary/[0.04]' : ''
                             }`}>
                             Venc
                           </th>
@@ -868,7 +875,7 @@ export default function PaymentCalendar() {
                             className={`px-2 py-1.5 text-center text-[10px] font-medium
                                         text-zinc-400 dark:text-zinc-500
                                         border-r border-zinc-200 dark:border-zinc-700/60 ${
-                              isAtual ? 'bg-[#B5ED7A]/5 dark:bg-[#B5ED7A]/[0.04]' : ''
+                              isAtual ? 'bg-primary/5 dark:bg-primary/[0.04]' : ''
                             }`}>
                             ✓
                           </th>
@@ -889,28 +896,28 @@ export default function PaymentCalendar() {
                       </tr>
                       {fixasNaoPagas.length > 0 && (
                         <>
-                          <TipoHeader titulo="Fixos" aberto={fixosAberto} onToggle={() => setFixosAberto(v => !v)} count={fixasNaoPagas.length} />
+                          <>{TipoHeader({ titulo: "Fixos", aberto: fixosAberto, onToggle: () => setFixosAberto(v => !v), count: fixasNaoPagas.length })}</>
                           {fixosAberto && fixasNaoPagas.map(c => editando === c.id
                             ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
-                            : <ContaRow key={c.id} conta={c} upcoming={upcomingIds.has(c.id)} />
+                            : <Fragment key={c.id}>{ContaRow({ conta: c, upcoming: upcomingIds.has(c.id) })}</Fragment>
                           )}
                         </>
                       )}
                       {variaveisNaoPagas.length > 0 && (
                         <>
-                          <TipoHeader titulo="Variáveis" aberto={variaveisAberto} onToggle={() => setVariaveisAberto(v => !v)} count={variaveisNaoPagas.length} />
+                          <>{TipoHeader({ titulo: "Variáveis", aberto: variaveisAberto, onToggle: () => setVariaveisAberto(v => !v), count: variaveisNaoPagas.length })}</>
                           {variaveisAberto && variaveisNaoPagas.map(c => editando === c.id
                             ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
-                            : <ContaRow key={c.id} conta={c} upcoming={upcomingIds.has(c.id)} />
+                            : <Fragment key={c.id}>{ContaRow({ conta: c, upcoming: upcomingIds.has(c.id) })}</Fragment>
                           )}
                         </>
                       )}
                       {faturasNaoPagas.length > 0 && (
                         <>
-                          <TipoHeader titulo="Faturas do Cartão" aberto={faturasAberto} onToggle={() => setFaturasAberto(v => !v)} count={faturasNaoPagas.length} />
+                          <>{TipoHeader({ titulo: "Faturas do Cartão", aberto: faturasAberto, onToggle: () => setFaturasAberto(v => !v), count: faturasNaoPagas.length })}</>
                           {faturasAberto && faturasNaoPagas.map(c => editando === c.id
                             ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
-                            : <ContaRow key={c.id} conta={c} upcoming={upcomingIds.has(c.id)} />
+                            : <Fragment key={c.id}>{ContaRow({ conta: c, upcoming: upcomingIds.has(c.id) })}</Fragment>
                           )}
                         </>
                       )}
@@ -933,15 +940,15 @@ export default function PaymentCalendar() {
                         <>
                           {fixasPagas.map(c => editando === c.id
                             ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
-                            : <ContaRow key={c.id} conta={c} dimmed />
+                            : <Fragment key={c.id}>{ContaRow({ conta: c, dimmed: true })}</Fragment>
                           )}
                           {variaveisPagas.map(c => editando === c.id
                             ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
-                            : <ContaRow key={c.id} conta={c} dimmed />
+                            : <Fragment key={c.id}>{ContaRow({ conta: c, dimmed: true })}</Fragment>
                           )}
                           {faturasPagas.map(c => editando === c.id
                             ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
-                            : <ContaRow key={c.id} conta={c} dimmed />
+                            : <Fragment key={c.id}>{ContaRow({ conta: c, dimmed: true })}</Fragment>
                           )}
                         </>
                       )}
@@ -951,8 +958,10 @@ export default function PaymentCalendar() {
               </table>
             </div>
           </div>
+          )}
 
           {/* ── Mobile: cards + lista ── */}
+          {telaGrande === false && (
           <div className="lg:hidden space-y-4">
             {/* Cards 3-col no mobile */}
             <div className="grid grid-cols-3 gap-2">
@@ -1006,7 +1015,7 @@ export default function PaymentCalendar() {
                           onClick={() => togglePago(conta, MES_REF)}
                           disabled={isTogg}
                           className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all active:scale-90 ${
-                            isPg ? 'bg-emerald-500 border-emerald-500' : 'border-zinc-300 dark:border-zinc-600 hover:border-[#B5ED7A]'
+                            isPg ? 'bg-emerald-500 border-emerald-500' : 'border-zinc-300 dark:border-zinc-600 hover:border-primary'
                           }`}
                         >
                           {isTogg ? <Loader2 size={10} className="animate-spin text-zinc-400" /> : isPg ? <Check size={11} className="text-white" strokeWidth={3} /> : null}
@@ -1014,10 +1023,10 @@ export default function PaymentCalendar() {
                       )}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
-                          {conta.tipo === 'fatura_cartao' && <CreditCard size={11} className="text-sky-400 shrink-0" />}
+                          {conta.tipo === 'fatura_cartao' && <CreditCard size={11} className="text-sky-600 dark:text-sky-400 shrink-0" />}
                           <p className="text-sm font-medium text-zinc-900 dark:text-white truncate">{conta.nome}</p>
                           {isUpcoming && (
-                            <span className="shrink-0 text-[10px] font-semibold bg-zinc-700/50 text-zinc-400 px-1.5 py-0.5 rounded-full">
+                            <span className="shrink-0 text-[10px] font-semibold bg-zinc-200 dark:bg-zinc-700/50 text-zinc-500 dark:text-zinc-400 px-1.5 py-0.5 rounded-full">
                               próx.
                             </span>
                           )}
@@ -1026,7 +1035,7 @@ export default function PaymentCalendar() {
                           {isUpcoming
                             ? `A partir de ${MESES_ABREV[(conta.mes_inicio ?? 1) - 1]} · Dia ${conta.dia_vencimento}`
                             : `Vence dia ${conta.dia_vencimento}`}
-                          {!isUpcoming && labelParcela(conta, ano, MES_REF) && <span className="ml-1.5 text-[#B5ED7A] font-semibold">{labelParcela(conta, ano, MES_REF)}</span>}
+                          {!isUpcoming && labelParcela(conta, ano, MES_REF) && <span className="ml-1.5 text-primary font-semibold">{labelParcela(conta, ano, MES_REF)}</span>}
                         </p>
                       </div>
                       {conta.valor_previsto != null && (
@@ -1063,7 +1072,7 @@ export default function PaymentCalendar() {
                       </button>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
-                          {conta.tipo === 'fatura_cartao' && <CreditCard size={11} className="text-sky-400 shrink-0" />}
+                          {conta.tipo === 'fatura_cartao' && <CreditCard size={11} className="text-sky-600 dark:text-sky-400 shrink-0" />}
                           <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400 truncate line-through">{conta.nome}</p>
                         </div>
                         <p className="text-xs text-zinc-400 dark:text-[#888] mt-0.5">Pago</p>
@@ -1079,6 +1088,7 @@ export default function PaymentCalendar() {
               </div>
             )}
           </div>
+          )}
 
         </>
       )}

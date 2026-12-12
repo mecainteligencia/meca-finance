@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Sparkles, Save, Check, X, Loader2, Eye, EyeOff, ExternalLink } from 'lucide-react';
+import { Sparkles, Save, Check, X, Loader2, Eye, EyeOff, ExternalLink, ShieldAlert } from 'lucide-react';
+import { falhou } from '@/components/ui/confirmar';
 import { supabase } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api-fetch';
 
@@ -16,6 +17,8 @@ interface Preset {
   linkChave: string;
   labelChave: string;
   placeholderChave: string;
+  /** O que o provedor pode fazer com o que é enviado. Conferir a política de cada um ao mexer aqui: elas mudam. */
+  privacidade: string;
 }
 
 const PRESETS: Preset[] = [
@@ -35,6 +38,7 @@ const PRESETS: Preset[] = [
     linkChave: 'https://aistudio.google.com/apikey',
     labelChave: 'Gerar chave gratuita no Google AI Studio',
     placeholderChave: 'AIza...',
+    privacidade: 'No plano gratuito, o Google pode usar o que você envia (descrições, valores, fotos de comprovantes) para melhorar os produtos dele, e pessoas da equipe podem ler esse conteúdo. Com faturamento ativado na chave, isso não acontece.',
   },
   {
     id: 'openrouter',
@@ -53,6 +57,7 @@ const PRESETS: Preset[] = [
     linkChave: 'https://openrouter.ai/keys',
     labelChave: 'Gerar chave gratuita no OpenRouter',
     placeholderChave: 'sk-or-v1-...',
+    privacidade: 'Os modelos gratuitos do OpenRouter rodam em empresas que podem guardar e usar o que você envia (descrições, valores, fotos de comprovantes) para treinar modelos. Modelos pagos costumam não fazer isso; confira em openrouter.ai/settings/privacy.',
   },
   {
     id: 'custom',
@@ -63,6 +68,7 @@ const PRESETS: Preset[] = [
     linkChave: '',
     labelChave: '',
     placeholderChave: 'Chave de API...',
+    privacidade: 'O que você envia (descrições, valores, fotos de comprovantes) vai para esse provedor. Confira na política dele se os dados podem ser usados para treinar modelos.',
   },
 ];
 
@@ -121,7 +127,7 @@ export default function AIConfigForm() {
     setSalvando(true);
     setSalvo(false);
     const now = new Date().toISOString();
-    await supabase.from('configuracoes').upsert(
+    const erro = await falhou(await supabase.from('configuracoes').upsert(
       [
         { chave: 'ai_api_key', valor: apiKey, updated_at: now },
         { chave: 'ai_base_url', valor: baseUrl, updated_at: now },
@@ -129,8 +135,9 @@ export default function AIConfigForm() {
         { chave: 'ai_model_visao', valor: modelVisao, updated_at: now },
       ],
       { onConflict: 'chave' }
-    );
+    ));
     setSalvando(false);
+    if (erro) return;
     setSalvo(true);
     setTimeout(() => setSalvo(false), 2500);
   }
@@ -147,7 +154,7 @@ export default function AIConfigForm() {
   }
 
   if (carregando) {
-    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" /></div>;
+    return <div className="h-64 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" /></div>;
   }
 
   const presetAtivo = PRESETS.find(p => p.id === provedor);
@@ -155,10 +162,10 @@ export default function AIConfigForm() {
   return (
     <div className="card p-6 space-y-5">
       <div className="flex items-center gap-2 pb-2">
-        <span className="p-2 rounded-xl bg-[#B5ED7A]/10"><Sparkles size={16} className="text-[#B5ED7A]" /></span>
+        <span className="p-2 rounded-xl bg-primary/10"><Sparkles size={16} className="text-primary" /></span>
         <div>
           <p className="text-sm font-semibold text-zinc-900 dark:text-white">Provedor de IA</p>
-          <p className="text-xs text-zinc-500">Usada para sugerir categorias e ler comprovantes. Troque quando quiser.</p>
+          <p className="text-xs text-zinc-500">Opcional. Liga as funções de IA dentro do app: sugerir categorias, ler comprovantes, chat. Sem chave, todo o resto funciona.</p>
         </div>
       </div>
 
@@ -173,10 +180,10 @@ export default function AIConfigForm() {
               onClick={() => aplicarPreset(p)}
               className={`px-3 py-2 rounded-xl border text-sm font-medium transition-colors ${
                 provedor === p.id
-                  ? 'border-[#B5ED7A]/40 text-[#131316] dark:text-[#131316]'
+                  ? 'border-primary/40 text-[#131316] dark:text-[#131316]'
                   : 'bg-zinc-100 dark:bg-[#18181B] border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-200 dark:hover:bg-white/5'
               }`}
-              style={provedor === p.id ? { background: '#B5ED7A', boxShadow: '0 0 16px rgba(181,237,122,0.3)' } : {}}
+              style={provedor === p.id ? { background: 'rgb(var(--cor-primaria))', boxShadow: '0 0 16px rgb(var(--cor-primaria)/0.3)' } : {}}
             >
               {p.id === 'gemini' && '🔷 '}
               {p.id === 'openrouter' && '🔀 '}
@@ -215,10 +222,18 @@ export default function AIConfigForm() {
             href={presetAtivo.linkChave}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-[#B5ED7A] hover:text-[#c5f58a] mt-1.5"
+            className="inline-flex items-center gap-1 text-xs text-primary hover:text-primary-hover mt-1.5"
           >
             {presetAtivo.labelChave} <ExternalLink size={11} />
           </a>
+        )}
+        {presetAtivo && (
+          <div className="flex items-start gap-2 mt-3 p-3 rounded-xl text-xs bg-amber-500/10 text-amber-700/90 dark:text-amber-300/90 border border-amber-500/20">
+            <ShieldAlert size={14} className="mt-0.5 shrink-0" />
+            <span>
+              <strong>Privacidade.</strong> {presetAtivo.privacidade} O app funciona sem IA: só a leitura de fotos, o chat, a análise do mês e as sugestões automáticas dependem dela.
+            </span>
+          </div>
         )}
       </div>
 
@@ -267,10 +282,10 @@ export default function AIConfigForm() {
                 onClick={() => setModel(m.id)}
                 className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
                   model === m.id
-                    ? 'border-[#B5ED7A]/40 text-[#131316]'
+                    ? 'border-primary/40 text-[#131316]'
                     : 'bg-zinc-100 dark:bg-[#18181B] border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-200 dark:hover:bg-white/5'
                 }`}
-                style={model === m.id ? { background: '#B5ED7A' } : {}}
+                style={model === m.id ? { background: 'rgb(var(--cor-primaria))' } : {}}
               >
                 {m.label}
               </button>
@@ -306,10 +321,10 @@ export default function AIConfigForm() {
                 onClick={() => setModelVisao(m.id)}
                 className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
                   modelVisao === m.id
-                    ? 'border-[#B5ED7A]/40 text-[#131316]'
+                    ? 'border-primary/40 text-[#131316]'
                     : 'bg-zinc-100 dark:bg-[#18181B] border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-[#B8B8B8] hover:bg-zinc-200 dark:hover:bg-white/5'
                 }`}
-                style={modelVisao === m.id ? { background: '#B5ED7A' } : {}}
+                style={modelVisao === m.id ? { background: 'rgb(var(--cor-primaria))' } : {}}
               >
                 {m.label}
               </button>

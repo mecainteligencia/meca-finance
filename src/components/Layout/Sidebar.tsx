@@ -1,9 +1,10 @@
 'use client';
 
+import { BotaoOlho } from '@/components/ValoresOcultos';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, CreditCard, Target, Upload, Settings, LogOut, PanelLeftClose, PanelLeftOpen, CalendarCheck, TrendingUp, MessageCircle, ShoppingCart, Grid2x2 } from 'lucide-react';
+import { LayoutDashboard, CreditCard, Target, Upload, Settings, LogOut, PanelLeftClose, PanelLeftOpen, CalendarCheck, TrendingUp, MessageCircle, ShoppingCart, Grid2x2, PiggyBank } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getPersonalizacaoCache, setPersonalizacaoCache, PERSONALIZACAO_EVENT, type PersonalizacaoValores } from '@/lib/personalizacao-store';
 
@@ -13,7 +14,8 @@ const links = [
   { href: '/chat', icon: MessageCircle, label: 'Chat' },
   { href: '/receitas', icon: TrendingUp, label: 'Receitas' },
   { href: '/cartoes', icon: CreditCard, label: 'Cartões' },
-  { href: '/metas', icon: Target, label: 'Metas' },
+  { href: '/metas', icon: Target, label: 'Orçamento' },
+  { href: '/objetivos', icon: PiggyBank, label: 'Objetivos' },
   { href: '/painel', icon: Grid2x2, label: 'Dashboard' },
   { href: '/contas-a-pagar', icon: CalendarCheck, label: 'Contas a Pagar' },
 ];
@@ -21,7 +23,7 @@ const links = [
 /** Módulos à parte e ajustes — abertos pontualmente, não no acompanhamento. */
 const linksSecundarios = [
   { href: '/compras', icon: ShoppingCart, label: 'Compras' },
-  { href: '/importar', icon: Upload, label: 'Importar CSV' },
+  { href: '/importar', icon: Upload, label: 'Importar' },
   { href: '/configuracoes', icon: Settings, label: 'Configurações' },
 ];
 
@@ -31,9 +33,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const [colapsado, setColapsado] = useState(false);
-  const [nomePessoa1, setNomePessoa1] = useState('Pessoa 1');
-  const [nomePessoa2, setNomePessoa2] = useState('Pessoa 2');
-  const [iconeAppBase64, setIconeAppBase64] = useState('');
+  const [valores, setValores] = useState<PersonalizacaoValores | null>(getPersonalizacaoCache);
 
   useEffect(() => {
     const salvo = localStorage.getItem(STORAGE_KEY);
@@ -41,52 +41,35 @@ export default function Sidebar() {
   }, []);
 
   useEffect(() => {
-    const cache = getPersonalizacaoCache();
-    if (cache) {
-      setNomePessoa1(cache.nomePessoa1);
-      setNomePessoa2(cache.nomePessoa2);
-      setIconeAppBase64(cache.iconeAppBase64);
-      document.title = cache.nomeSistema;
-      return;
-    }
-    supabase
-      .from('configuracoes')
-      .select('chave, valor')
-      .in('chave', ['nome_sistema', 'nome_pessoa_1', 'nome_pessoa_2', 'icone_app_base64'])
-      .then(({ data }) => {
-        const valores = {
-          nomeSistema: 'Financeiro',
-          nomePessoa1: 'Pessoa 1',
-          nomePessoa2: 'Pessoa 2',
-          iconeAppBase64: '',
-        };
-        for (const row of data ?? []) {
-          if (row.chave === 'nome_sistema' && row.valor) valores.nomeSistema = row.valor;
-          if (row.chave === 'nome_pessoa_1' && row.valor) valores.nomePessoa1 = row.valor;
-          if (row.chave === 'nome_pessoa_2' && row.valor) valores.nomePessoa2 = row.valor;
-          if (row.chave === 'icone_app_base64' && row.valor) valores.iconeAppBase64 = row.valor;
-        }
-        setNomePessoa1(valores.nomePessoa1);
-        setNomePessoa2(valores.nomePessoa2);
-        setIconeAppBase64(valores.iconeAppBase64);
-        document.title = valores.nomeSistema;
-        setPersonalizacaoCache(valores);
-      });
-  }, []);
-
-  // Reflete instantaneamente uma personalização salva em PersonalizacaoForm,
-  // sem precisar remontar a Sidebar (navegar para outra página e voltar).
-  useEffect(() => {
-    function aoAtualizar(e: Event) {
-      const valores = (e as CustomEvent<PersonalizacaoValores>).detail;
-      setNomePessoa1(valores.nomePessoa1);
-      setNomePessoa2(valores.nomePessoa2);
-      setIconeAppBase64(valores.iconeAppBase64);
-      document.title = valores.nomeSistema;
-    }
+    // Reflete na hora uma personalização salva em PersonalizacaoForm.
+    const aoAtualizar = (e: Event) => setValores((e as CustomEvent<PersonalizacaoValores>).detail);
     window.addEventListener(PERSONALIZACAO_EVENT, aoAtualizar);
+    if (!getPersonalizacaoCache()) {
+      supabase
+        .from('configuracoes')
+        .select('chave, valor')
+        .in('chave', ['nome_sistema', 'nome_pessoa_1', 'nome_pessoa_2', 'icone_app_base64'])
+        .then(({ data }) => {
+          const cfg = Object.fromEntries((data ?? []).map(r => [r.chave, r.valor as string | null]));
+          setPersonalizacaoCache({
+            nomeSistema: cfg.nome_sistema || 'Financeiro',
+            nomePessoa1: cfg.nome_pessoa_1 || 'Pessoa 1',
+            nomePessoa2: cfg.nome_pessoa_2 || 'Pessoa 2',
+            iconeAppBase64: cfg.icone_app_base64 || '',
+          });
+        });
+    }
     return () => window.removeEventListener(PERSONALIZACAO_EVENT, aoAtualizar);
   }, []);
+
+  // A cada navegação o Next devolve o título padrão da metadata; repõe o escolhido.
+  useEffect(() => {
+    if (valores) document.title = valores.nomeSistema;
+  }, [valores, pathname]);
+
+  const nomePessoa1 = valores?.nomePessoa1 ?? 'Pessoa 1';
+  const nomePessoa2 = valores?.nomePessoa2 ?? 'Pessoa 2';
+  const iconeAppBase64 = valores?.iconeAppBase64 ?? '';
 
   function toggle() {
     setColapsado(prev => {
@@ -115,8 +98,8 @@ export default function Sidebar() {
           <div
             className="absolute inset-0 rounded-xl"
             style={{
-              background: '#B5ED7A',
-              boxShadow: '0 0 20px rgba(181,237,122,0.25)',
+              background: 'rgb(var(--cor-primaria))',
+              boxShadow: '0 0 20px rgb(var(--cor-primaria)/0.25)',
             }}
           />
         )}
@@ -155,7 +138,7 @@ export default function Sidebar() {
               <span className="font-display font-bold text-zinc-900 dark:text-white text-xs tracking-tight">
                 {nomePessoa1}
               </span>
-              <span className="font-display font-bold text-xs" style={{ color: '#B5ED7A' }}>
+              <span className="font-display font-bold text-xs" style={{ color: 'rgb(var(--cor-primaria))' }}>
                 {nomePessoa2}
               </span>
             </div>
@@ -189,6 +172,15 @@ export default function Sidebar() {
 
       {/* Footer */}
       <div className="mt-4 pt-4 border-t border-zinc-200/60 dark:border-white/5 space-y-0.5">
+        <BotaoOlho
+          comTexto={!colapsado}
+          className={`flex w-full items-center gap-3 rounded-xl text-sm font-medium
+                     text-zinc-500 dark:text-[#888]
+                     hover:bg-zinc-100 dark:hover:bg-white/[0.04]
+                     hover:text-zinc-800 dark:hover:text-white
+                     transition-all duration-150 py-2.5
+                     ${colapsado ? 'justify-center px-0' : 'px-3'}`}
+        />
         <button
           onClick={handleLogout}
           title={colapsado ? 'Sair' : undefined}

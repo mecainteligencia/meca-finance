@@ -28,7 +28,7 @@ export default function BudgetProgress({ categorias, gastos, gastosAnterior, med
     return (
       <div className="text-center py-16 text-zinc-500">
         <p className="text-4xl mb-3">🎯</p>
-        <p>Nenhuma categoria com meta definida</p>
+        <p>Nenhuma categoria com orçamento definido</p>
       </div>
     );
   }
@@ -47,9 +47,10 @@ export default function BudgetProgress({ categorias, gastos, gastosAnterior, med
   return (
     <>
       {/* Resumo de todas as metas */}
-      <div className="card p-5 grid grid-cols-3 gap-4">
+      {/* No celular, três valores em R$ lado a lado não cabem: um embaixo do outro. */}
+      <div className="card p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div>
-          <p className="text-xs text-zinc-500 dark:text-[#888] uppercase tracking-wider">Metas ({comMeta.length})</p>
+          <p className="text-xs text-zinc-500 dark:text-[#888] uppercase tracking-wider">Orçamentos ({comMeta.length})</p>
           <p className="text-xl font-bold text-zinc-900 dark:text-white mt-1 tabular-nums">{formatarMoeda(totalMeta)}</p>
         </div>
         <div>
@@ -105,16 +106,16 @@ export default function BudgetProgress({ categorias, gastos, gastosAnterior, med
                     {mostrarEmojis && cat.icone && <span className="mr-1.5">{cat.icone}</span>}
                     {cat.nome}
                   </p>
-                  <p className="text-xs text-zinc-500 dark:text-[#B8B8B8] mt-0.5">Meta: {formatarMoeda(meta)}</p>
+                  <p className="text-xs text-zinc-500 dark:text-[#B8B8B8] mt-0.5">Limite: {formatarMoeda(meta)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1">
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-0.5 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                   {onEditar && (
                     <button
                       onClick={() => onEditar(cat)}
-                      className="p-1.5 rounded hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 dark:text-[#555] hover:text-zinc-700 dark:hover:text-white"
-                      title="Editar meta"
+                      className="p-2 lg:p-1.5 rounded hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-400 dark:text-[#555] hover:text-zinc-700 dark:hover:text-white"
+                      title="Editar orçamento"
                     >
                       <Pencil size={12} />
                     </button>
@@ -122,8 +123,8 @@ export default function BudgetProgress({ categorias, gastos, gastosAnterior, med
                   {onExcluir && (
                     <button
                       onClick={() => onExcluir(cat)}
-                      className="p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-500/10 text-zinc-400 dark:text-[#555] hover:text-rose-600 dark:hover:text-rose-400"
-                      title="Remover meta"
+                      className="p-2 lg:p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-500/10 text-zinc-400 dark:text-[#555] hover:text-rose-600 dark:hover:text-rose-400"
+                      title="Remover orçamento"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -203,7 +204,7 @@ export default function BudgetProgress({ categorias, gastos, gastosAnterior, med
               {/* Meta muito abaixo do que a categoria custa de verdade: nasce estourada. */}
               {media > 0 && meta > 0 && media > meta * 1.2 && (
                 <p className="text-xs text-amber-600 dark:text-amber-400 tabular-nums">
-                  Média real dos últimos 3 meses: {formatarMoeda(media)} — a meta está{' '}
+                  Média real dos últimos 3 meses: {formatarMoeda(media)} — o limite está{' '}
                   {(((media - meta) / media) * 100).toFixed(0)}% abaixo disso.
                 </p>
               )}

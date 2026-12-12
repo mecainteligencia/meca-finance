@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Bell, Clock, Loader2, AlertTriangle, Ban, Smartphone, CalendarDays, Copy, Check, KeyRound } from 'lucide-react';
+import { Bell, Clock, Loader2, AlertTriangle, Ban, Smartphone, CalendarDays, Copy, Check, Link2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { gerarParVapid, gerarSegredo } from '@/lib/vapid';
 import {
   getEstadoNotificacoes,
   subscribeDevice,
+  garantirChavesPush,
   setDeviceAtivo,
   type EstadoPush,
 } from '@/lib/push';
@@ -19,8 +19,7 @@ export default function NotificacoesConfig() {
   const [erro, setErro] = useState('');
   const [calToken, setCalToken] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
-  const [temChaves, setTemChaves] = useState<boolean | null>(null);
-  const [gerando, setGerando] = useState(false);
+  const [appUrl, setAppUrl] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     const [est, { data }] = await Promise.all([
@@ -28,38 +27,14 @@ export default function NotificacoesConfig() {
       supabase
         .from('configuracoes')
         .select('chave, valor')
-        .in('chave', ['notif_horario', 'calendario_token', 'vapid_public_key']),
+        .in('chave', ['notif_horario', 'calendario_token', 'app_url']),
     ]);
     setEstado(est);
     const cfg = Object.fromEntries((data ?? []).map((r) => [r.chave, r.valor]));
     if (cfg.notif_horario) setHorario(cfg.notif_horario);
     setCalToken(cfg.calendario_token ?? null);
-    // A variável de ambiente, quando existe, dispensa as chaves do banco.
-    setTemChaves(!!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !!cfg.vapid_public_key);
+    setAppUrl(cfg.app_url ?? null);
   }, []);
-
-  async function gerarChaves() {
-    setErro('');
-    setGerando(true);
-    try {
-      const par = await gerarParVapid();
-      const now = new Date().toISOString();
-      const { error } = await supabase.from('configuracoes').upsert(
-        [
-          { chave: 'vapid_public_key', valor: par.publicKey, updated_at: now },
-          { chave: 'vapid_private_key', valor: par.privateKey, updated_at: now },
-          { chave: 'cron_secret', valor: gerarSegredo(), updated_at: now },
-        ],
-        { onConflict: 'chave' },
-      );
-      if (error) throw error;
-      setTemChaves(true);
-    } catch {
-      setErro('Não foi possível gerar as chaves. Tente novamente.');
-    } finally {
-      setGerando(false);
-    }
-  }
 
   useEffect(() => {
     carregar();
@@ -69,6 +44,8 @@ export default function NotificacoesConfig() {
     setErro('');
     setOcupado(true);
     try {
+      // Primeira ativação da instalação: cria as chaves aqui mesmo, sem passo extra.
+      await garantirChavesPush();
       const novo = await subscribeDevice();
       setEstado(novo);
       if (novo === 'bloqueado') {
@@ -118,12 +95,21 @@ export default function NotificacoesConfig() {
 
   const inscrito = estado === 'ativo' || estado === 'inativo';
 
+  // O agendamento do Supabase (schema.sql) chama este endereço a cada minuto.
+  async function usarEsteEndereco() {
+    const origem = window.location.origin;
+    await supabase
+      .from('configuracoes')
+      .upsert({ chave: 'app_url', valor: origem, updated_at: new Date().toISOString() }, { onConflict: 'chave' });
+    setAppUrl(origem);
+  }
+
   return (
     <div className="space-y-5">
       <div className="card p-5 lg:p-6 border border-zinc-200/60 dark:border-white/5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#B5ED7A]/15">
-            <Bell className="h-5 w-5 text-[#5a7d2a] dark:text-[#B5ED7A]" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
+            <Bell className="h-5 w-5 text-[#5a7d2a] dark:text-primary" />
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="font-display font-semibold text-zinc-900 dark:text-zinc-100">Lembretes de pagamento</h2>
@@ -152,38 +138,11 @@ export default function NotificacoesConfig() {
           </div>
         )}
 
-        {/* Primeiro uso: sem par de chaves não há como o navegador se inscrever.
-            Gerado aqui mesmo, para não exigir terminal nem instalar nada. */}
-        {estado !== null && estado !== 'sem-suporte' && temChaves === false && (
-          <div className="mt-5 rounded-xl border border-zinc-200/60 dark:border-white/5 bg-zinc-50 dark:bg-white/[0.02] p-4">
-            <div className="flex items-start gap-2.5">
-              <KeyRound size={16} className="mt-0.5 shrink-0 text-zinc-400" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                  Gere as chaves de notificação
-                </p>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-[#B8B8B8]">
-                  Passo único, feito no seu navegador — a chave secreta não passa por nenhum
-                  servidor externo. Depois disso o botão de ativar aparece.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={gerarChaves}
-              disabled={gerando}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#B5ED7A] px-4 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95 disabled:opacity-60"
-            >
-              {gerando ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
-              Gerar chaves
-            </button>
-          </div>
-        )}
-
-        {estado === 'sem-permissao' && temChaves && (
+        {estado === 'sem-permissao' && (
           <button
             onClick={ativar}
             disabled={ocupado}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#B5ED7A] px-4 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95 disabled:opacity-60"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95 disabled:opacity-60"
           >
             {ocupado ? <Loader2 size={16} className="animate-spin" /> : <Bell size={16} />}
             Ativar notificações neste aparelho
@@ -201,7 +160,7 @@ export default function NotificacoesConfig() {
               checked={estado === 'ativo'}
               disabled={ocupado}
               onChange={(e) => alternar(e.target.checked)}
-              className="h-5 w-5 accent-[#B5ED7A] cursor-pointer"
+              className="h-5 w-5 accent-primary cursor-pointer"
             />
           </label>
         )}
@@ -235,13 +194,27 @@ export default function NotificacoesConfig() {
               />
             </div>
           </div>
+          <div className="mt-4 flex items-start gap-2 text-xs text-zinc-500 dark:text-[#888]">
+            <Link2 size={13} className="mt-0.5 shrink-0" />
+            <span className="flex-1 min-w-0 break-all">
+              {appUrl
+                ? <>Os lembretes são disparados pelo Supabase chamando <strong className="text-zinc-700 dark:text-zinc-300">{appUrl}</strong>.</>
+                : 'O endereço do app ainda não foi registrado para os lembretes.'}
+              {appUrl !== (typeof window !== 'undefined' ? window.location.origin : appUrl) && (
+                <>
+                  {' '}
+                  <button onClick={usarEsteEndereco} className="underline hover:text-zinc-900 dark:hover:text-white">Usar este endereço</button>
+                </>
+              )}
+            </span>
+          </div>
         </div>
       )}
 
       <div className="card p-5 lg:p-6 border border-zinc-200/60 dark:border-white/5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#B5ED7A]/15">
-            <CalendarDays className="h-5 w-5 text-[#5a7d2a] dark:text-[#B5ED7A]" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
+            <CalendarDays className="h-5 w-5 text-[#5a7d2a] dark:text-primary" />
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="font-display font-semibold text-zinc-900 dark:text-zinc-100">Contas no seu calendário</h2>
@@ -263,7 +236,7 @@ export default function NotificacoesConfig() {
               />
               <button
                 onClick={copiarLink}
-                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#B5ED7A] px-3.5 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95"
+                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95"
               >
                 {copiado ? <Check size={16} /> : <Copy size={16} />}
                 {copiado ? 'Copiado' : 'Copiar'}
@@ -281,7 +254,7 @@ export default function NotificacoesConfig() {
         ) : (
           <button
             onClick={gerarLinkCalendario}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#B5ED7A] px-4 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-[#131316] transition-colors hover:brightness-95"
           >
             <CalendarDays size={16} />
             Gerar link do calendário

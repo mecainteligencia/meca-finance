@@ -10,9 +10,8 @@ export const PERSONALIZACAO_EVENT = 'personalizacao:updated';
 
 /**
  * Cache em memória (módulo), não em storage persistente.
- * A Sidebar remonta a cada navegação entre páginas (cada page.tsx chama AppLayout
- * diretamente, não há layout.tsx compartilhado) — sem isso, ela reconsultaria o
- * Supabase a cada clique no menu, incluindo o base64 do logo.
+ * A Sidebar fica no layout das telas e só remonta ao voltar do guia de
+ * boas-vindas; o cache evita reconsultar o Supabase (e o base64 do logo) nesse caso.
  */
 let cache: PersonalizacaoValores | null = null;
 

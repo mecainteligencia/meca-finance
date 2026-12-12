@@ -12,6 +12,9 @@ export interface MapeamentoColunas {
   parcela?: string;    // nome da coluna de parcela (opcional)
 }
 
+/** Campo da linha crua com o código da transação no banco (FITID do OFX). Fica fora das colunas mapeáveis. */
+export const CAMPO_FITID = '__fitid';
+
 export interface LinhaImportada {
   // dados normalizados
   dataTransacao: string;   // YYYY-MM-DD
@@ -23,6 +26,7 @@ export interface LinhaImportada {
   hash: string;            // fingerprint#ordinal — identificador único
   ordinal: number;
   duplicada: boolean;      // já existe no banco
+  fitid: string | null;    // código da transação no banco (OFX); null em CSV
   // movimentação que não conta no total: transferência entre contas próprias
   // ou pagamento de fatura de cartão (o gasto já foi lançado na fatura). null = conta normal.
   naoConta: 'transferencia' | 'fatura' | null;
@@ -182,6 +186,30 @@ export function detectarMapeamento(headers: string[]): Partial<MapeamentoColunas
   return m;
 }
 
+// Palavras de extrato que não dizem onde foi o gasto.
+const RUIDO = new Set([
+  'pix', 'ted', 'doc', 'compra', 'compras', 'pagamento', 'pagto', 'pag', 'transferencia', 'transf',
+  'enviado', 'enviada', 'recebido', 'recebida', 'para', 'debito', 'credito', 'cartao', 'parcela',
+  'ltda', 'eireli', 'comercio', 'servicos', 'brasil', 'com', 'dos', 'das',
+]);
+
+function palavrasDoLugar(s: string): string[] {
+  return normalizarTexto(s).replace(/[^a-z0-9]+/g, ' ').split(' ')
+    .filter(p => p.length >= 3 && !/^\d+$/.test(p) && !RUIDO.has(p));
+}
+
+/**
+ * Dois nomes parecem do mesmo lugar? Sem IA: alguma palavra em comum, ou uma
+ * dentro da outra ("UBER *TRIP" e "Uber"; "RAIADROGASIL SA" e "Droga Raia").
+ * Só serve de reforço para valor e data que já batem.
+ */
+export function nomeParecido(a: string, b: string): boolean {
+  const pa = palavrasDoLugar(a), pb = palavrasDoLugar(b);
+  return pa.some(x => pb.some(y => x === y
+    || (x.length >= 4 && y.includes(x))
+    || (y.length >= 4 && x.includes(y))));
+}
+
 // ------------------------------------------------------------
 // Transforma linhas cruas em linhas importadas, com fingerprint,
 // ordinal e marcação de duplicata.
@@ -196,7 +224,8 @@ export function processarLinhas(
   mapa: MapeamentoColunas,
   metodoPagamentoId: string,
   hashesExistentes: Set<string>,
-  termosTransferencia: string[] = []
+  termosTransferencia: string[] = [],
+  fitidsExistentes: Set<string> = new Set(),
 ): { resultado: LinhaImportada[]; erros: number } {
   const contador: Record<string, number> = {};
   const resultado: LinhaImportada[] = [];
@@ -236,7 +265,8 @@ export function processarLinhas(
     contador[fingerprint] = (contador[fingerprint] ?? 0) + 1;
     const ordinal = contador[fingerprint];
     const hash = `${fingerprint}#${ordinal}`;
-    const duplicada = hashesExistentes.has(hash);
+    const fitid = linha[CAMPO_FITID] || null;
+    const duplicada = hashesExistentes.has(hash) || (!!fitid && fitidsExistentes.has(fitid));
     // Movimentação que não conta no total (não duplica): transferência entre contas
     // próprias, ou pagamento de fatura (o gasto já foi lançado item a item na fatura).
     const naoConta = detectarNaoConta(descricaoNormOriginal, termosTransferencia);
@@ -250,6 +280,7 @@ export function processarLinhas(
       hash,
       ordinal,
       duplicada,
+      fitid,
       naoConta,
       categoriaId: null,
       origemReceita: null,

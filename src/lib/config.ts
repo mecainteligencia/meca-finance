@@ -95,15 +95,3 @@ export async function getAIConfig(): Promise<AIConfig> {
   };
 }
 
-export async function saveAIConfig(cfg: Partial<AIConfig>): Promise<void> {
-  const rows: { chave: string; valor: string; updated_at: string }[] = [];
-  const now = new Date().toISOString();
-  if (cfg.apiKey !== undefined) rows.push({ chave: 'ai_api_key', valor: cfg.apiKey, updated_at: now });
-  if (cfg.baseUrl !== undefined) rows.push({ chave: 'ai_base_url', valor: cfg.baseUrl, updated_at: now });
-  if (cfg.model !== undefined) rows.push({ chave: 'ai_model', valor: cfg.model, updated_at: now });
-  if (cfg.modelVisao !== undefined) rows.push({ chave: 'ai_model_visao', valor: cfg.modelVisao, updated_at: now });
-
-  if (rows.length) {
-    await supabaseAdmin.from('configuracoes').upsert(rows, { onConflict: 'chave' });
-  }
-}

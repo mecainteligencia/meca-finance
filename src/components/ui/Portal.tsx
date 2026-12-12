@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 
 /**
  * Renderiza os filhos no <body>, fora de qualquer contexto de empilhamento
- * da página (ex.: o <main> com `z-10` no AppLayout). Garante que overlays e
+ * da página (ex.: o <main> com `z-10` no layout das telas, src/app/(app)/layout.tsx). Garante que overlays e
  * modais fiquem acima da navegação inferior.
  */
 export default function Portal({ children }: { children: React.ReactNode }) {

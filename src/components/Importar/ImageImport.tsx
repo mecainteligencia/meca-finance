@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Upload, Camera, Loader2, Check, X, RotateCcw,
   Sparkles, AlertCircle, CheckCircle2, AlertTriangle, Trash2, Copy,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { apagarTransacoes } from '@/lib/pagamentos';
 import { apiFetch } from '@/lib/api-fetch';
-import { dataFaturaDe, formatarMoeda } from '@/lib/dateUtils';
+import { dataFaturaDe, formatarMoeda, hojeISO, isoData } from '@/lib/dateUtils';
 import { useMembros } from '@/lib/membros';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
 import type { Categoria, MetodoPagamento } from '@/types';
@@ -71,7 +72,7 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
     setResultado(r);
     setDescricao(r.descricao ?? '');
     setValor(Math.abs(r.valor ?? 0).toString());
-    setData(r.data ?? new Date().toISOString().split('T')[0]);
+    setData(r.data ?? hojeISO());
     setTipo(r.tipo ?? 'despesa');
 
     if (r.categoria_sugerida) {
@@ -131,6 +132,23 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
     processar(file);
   }
 
+  // Comprovante vindo do "Compartilhar" do celular: o service worker guardou a
+  // imagem no cache e abriu esta tela com ?compartilhado=1 (ver public/sw.js).
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('compartilhado') || !('caches' in window)) return;
+    window.history.replaceState(null, '', '/importar?tab=imagem');
+    (async () => {
+      const cache = await caches.open('compartilhado');
+      const res = await cache.match('/compartilhado/arquivo');
+      if (!res) return;
+      await cache.delete('/compartilhado/arquivo');
+      const blob = await res.blob();
+      const nome = decodeURIComponent(res.headers.get('X-Nome') ?? 'comprovante');
+      handleFile(new File([blob], nome, { type: blob.type || 'image/jpeg' }));
+    })().catch(() => setErro('Não consegui abrir a imagem compartilhada. Tente escolher o arquivo aqui.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- roda uma vez, ao abrir a tela
+  }, []);
+
   // ── Persistência real no banco ───────────────────────────────────────────
   async function persistir() {
     setSalvando(true);
@@ -177,7 +195,6 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
       // Janela de ±10 dias
       const [y, mo, d] = data.split('-').map(Number);
       const base = new Date(y, mo - 1, d);
-      const toISO = (dt: Date) => dt.toISOString().split('T')[0];
       const dataMin = new Date(base); dataMin.setDate(dataMin.getDate() - 10);
       const dataMax = new Date(base); dataMax.setDate(dataMax.getDate() + 10);
 
@@ -188,8 +205,8 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
       const { data: candidatos } = await supabase
         .from('transacoes')
         .select('id, descricao, valor, data_transacao')
-        .gte('data_transacao', toISO(dataMin))
-        .lte('data_transacao', toISO(dataMax))
+        .gte('data_transacao', isoData(dataMin))
+        .lte('data_transacao', isoData(dataMax))
         .gte('valor', vMin)
         .lte('valor', vMax);
 
@@ -235,7 +252,7 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
 
   // ── Ações de resolução de duplicata ─────────────────────────────────────
   async function substituirExistente(idExistente: string) {
-    await supabase.from('transacoes').delete().eq('id', idExistente);
+    await apagarTransacoes('id', [idExistente]);
     setDuplicatasEncontradas([]);
     await persistir();
   }
@@ -270,7 +287,7 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
           </div>
         )}
         <div
-          className="card border-2 border-dashed border-zinc-300 dark:border-white/10 p-10 text-center cursor-pointer hover:border-[#B5ED7A]/50 hover:bg-[#B5ED7A]/5 transition-all"
+          className="card border-2 border-dashed border-zinc-300 dark:border-white/10 p-10 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-all"
           onClick={() => inputRef.current?.click()}
           onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
@@ -286,7 +303,7 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
           <p className="text-sm text-zinc-500 mt-1">Foto de comprovante, boleto, recibo, extrato</p>
           <p className="text-xs text-zinc-400 mt-3">JPG, PNG, WEBP · até 10MB</p>
         </div>
-        <div className="flex items-start gap-2 p-3 rounded-xl bg-[#B5ED7A]/5 border border-[#B5ED7A]/20 text-xs text-[#B5ED7A]">
+        <div className="flex items-start gap-2 p-3 rounded-xl bg-primary/5 border border-primary/20 text-xs text-primary">
           <Sparkles size={13} className="mt-0.5 shrink-0" />
           <span>A IA lê os dados da imagem e preenche o formulário automaticamente. Para PIX e transferências genéricas, você escolhe a categoria.</span>
         </div>
@@ -300,7 +317,7 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
       <div className="space-y-4">
         {previa && <img src={previa} alt="Prévia" className="rounded-xl max-h-64 object-contain mx-auto border border-zinc-200" />}
         <div className="flex flex-col items-center gap-3 py-8">
-          <div className="w-10 h-10 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" />
+          <div className="w-10 h-10 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
           <p className="text-sm font-medium text-zinc-600">Analisando imagem com IA...</p>
           <p className="text-xs text-zinc-400">Extraindo dados do comprovante</p>
         </div>
@@ -331,9 +348,9 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
             )}
             {resultado && (
               <div className={`flex items-start gap-2 p-2.5 rounded-lg text-xs mb-2 ${
-                resultado.confianca === 'alta' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                resultado.confianca === 'media' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                'bg-rose-50 text-rose-700 border border-rose-200'
+                resultado.confianca === 'alta' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' :
+                resultado.confianca === 'media' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20' :
+                'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
               }`}>
                 <Sparkles size={11} className="mt-0.5 shrink-0" />
                 <span>
@@ -351,9 +368,9 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
         <div className="flex gap-3">
           <div className="flex-1">
             <label className="label">Tipo</label>
-            <div className="flex rounded-xl overflow-hidden border border-zinc-300">
-              <button type="button" onClick={() => setTipo('despesa')} className={`flex-1 py-2 text-sm font-medium ${tipo === 'despesa' ? 'bg-rose-100 text-rose-700' : 'bg-white text-zinc-500'}`}>Despesa</button>
-              <button type="button" onClick={() => setTipo('receita')} className={`flex-1 py-2 text-sm font-medium ${tipo === 'receita' ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-zinc-500'}`}>Receita</button>
+            <div className="flex rounded-xl overflow-hidden border border-zinc-300 dark:border-white/10">
+              <button type="button" onClick={() => setTipo('despesa')} className={`flex-1 py-2 text-sm font-medium ${tipo === 'despesa' ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'bg-transparent text-zinc-500 dark:text-[#888]'}`}>Despesa</button>
+              <button type="button" onClick={() => setTipo('receita')} className={`flex-1 py-2 text-sm font-medium ${tipo === 'receita' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-transparent text-zinc-500 dark:text-[#888]'}`}>Receita</button>
             </div>
           </div>
           <div className="flex-1">
@@ -415,31 +432,31 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
 
         {/* ── Card de duplicatas detectadas ── */}
         {duplicatasEncontradas.length > 0 && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3 animate-fade-in">
-            <div className="flex items-center gap-2 text-amber-700">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3 animate-fade-in">
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
               <AlertTriangle size={16} className="shrink-0" />
               <p className="text-sm font-semibold">Possível duplicata detectada</p>
             </div>
-            <p className="text-xs text-amber-600">{duplicatasEncontradas[0].motivo}</p>
+            <p className="text-xs text-amber-700/80 dark:text-amber-300/80">{duplicatasEncontradas[0].motivo}</p>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               {/* Transação existente */}
-              <div className="bg-white rounded-lg border border-amber-200 p-3 space-y-1">
+              <div className="bg-white dark:bg-[#18181B] rounded-lg border border-amber-500/20 p-3 space-y-1">
                 <p className="font-semibold text-zinc-600 uppercase tracking-wider text-[10px]">Existente no banco</p>
                 <p className="font-medium text-zinc-800 dark:text-white leading-snug">{duplicatasEncontradas[0].descricao}</p>
                 <p className="text-zinc-500">{formatarMoeda(Math.abs(duplicatasEncontradas[0].valor))}</p>
                 <p className="text-zinc-400">{formatarData(duplicatasEncontradas[0].data_transacao)}</p>
               </div>
               {/* Nova transação */}
-              <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#B5ED7A]/20 p-3 space-y-1">
-                <p className="font-semibold text-[#B5ED7A] uppercase tracking-wider text-[10px]">Nova (da imagem)</p>
+              <div className="bg-white dark:bg-[#18181B] rounded-lg border border-primary/20 p-3 space-y-1">
+                <p className="font-semibold text-primary uppercase tracking-wider text-[10px]">Nova (da imagem)</p>
                 <p className="font-medium text-zinc-800 dark:text-white leading-snug">{descricao}</p>
                 <p className="text-zinc-500">{formatarMoeda(Math.abs(valorFinal))}</p>
                 <p className="text-zinc-400">{formatarData(data)}</p>
               </div>
             </div>
 
-            <p className="text-xs text-amber-700 font-medium">O que deseja fazer?</p>
+            <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">O que deseja fazer?</p>
             <div className="flex flex-col gap-2">
               <button
                 onClick={() => substituirExistente(duplicatasEncontradas[0].id)}
@@ -459,7 +476,7 @@ export default function ImageImport({ categorias, metodos, onSalvo }: Props) {
               <button
                 onClick={salvarMesmoAssim}
                 disabled={salvando}
-                className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-200 text-zinc-700 text-xs font-medium hover:bg-zinc-300 transition-colors"
+                className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200 text-xs font-medium hover:bg-zinc-300 dark:hover:bg-white/15 transition-colors"
               >
                 <Copy size={13} />
                 Salvar mesmo assim (manter as duas)

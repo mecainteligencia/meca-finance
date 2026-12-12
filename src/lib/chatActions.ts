@@ -1,6 +1,7 @@
-import { supabase } from './supabase';
-import { calcularDataFatura, dataFaturaDe } from './dateUtils';
-import { processarLinhas, type LinhaCsvCrua } from './csvImport';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { supabase, buscarTudo } from './supabase';
+import { calcularDataFatura, dataFaturaDe, hojeISO, isoData } from './dateUtils';
+import { processarLinhas, parseData, type LinhaCsvCrua } from './csvImport';
 import type { PropostaTransacao, MetodoPagamento, Categoria, ItemLote } from '@/types';
 import type { ImageTransactionResult } from '@/app/api/read-image/route';
 
@@ -37,7 +38,7 @@ export function montarPropostaImagem(
     tipo: ehDespesa ? 'despesa' : 'receita',
     descricao: (r.descricao ?? '').trim() || 'Transação',
     valor: Math.abs(Number(r.valor) || 0),
-    data: r.data || new Date().toISOString().split('T')[0],
+    data: r.data || hojeISO(),
     categoria_id,
     metodo_pagamento_id,
     origem_receita_id: null,
@@ -52,7 +53,7 @@ export function montarPropostaImagem(
 function addMonthsISO(iso: string, n: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   const data = new Date(y, m - 1 + n, d);
-  return data.toISOString().split('T')[0];
+  return isoData(data);
 }
 
 
@@ -63,6 +64,8 @@ function addMonthsISO(iso: string, n: number): string {
 export async function inserirTransacao(
   p: PropostaTransacao,
   metodos: MetodoPagamento[],
+  db: SupabaseClient = supabase, // o conector (/api/mcp) grava com o token de quem autorizou
+  origem?: string,               // marca quem lançou: o conector só pode desfazer o que marcou como seu
 ): Promise<{ ok: boolean; erro?: string }> {
   const ehDespesa = p.tipo === 'despesa';
   const valorFinal = ehDespesa ? -Math.abs(p.valor) : Math.abs(p.valor);
@@ -78,6 +81,7 @@ export async function inserirTransacao(
     metodo_pagamento_id: p.metodo_pagamento_id,
     criado_por: p.criado_por,
     origem_receita_id: !ehDespesa ? p.origem_receita_id : null,
+    ...(origem ? { origem_importacao: origem } : {}),
   };
 
   let registros;
@@ -111,7 +115,7 @@ export async function inserirTransacao(
     }];
   }
 
-  const { error } = await supabase.from('transacoes').insert(registros);
+  const { error } = await db.from('transacoes').insert(registros);
   if (error) return { ok: false, erro: 'Erro ao salvar a transação.' };
   return { ok: true };
 }
@@ -131,11 +135,19 @@ export async function inserirLote(
   const ativos = itens.filter(i => !i.removido);
   if (ativos.length === 0) return { ok: true, inseridos: 0, ignorados: 0 };
 
-  // 1) hashes já existentes no banco (anti-duplicata)
-  const { data: existentes } = await supabase
-    .from('transacoes')
-    .select('hash_importacao')
-    .not('hash_importacao', 'is', null);
+  // 1) hashes já existentes no banco (anti-duplicata). O fingerprint é
+  // `data|valor|descrição|conta`, então só a MESMA conta no MESMO período pode colidir.
+  // Buscar só essa fatia evita o teto de 1000 linhas do PostgREST (igual ao ImportWizard).
+  const datas = ativos.map(it => parseData(it.data)).filter((d): d is string => !!d).sort();
+  const { data: existentes } = await buscarTudo<{ hash_importacao: string }>((de, ate) => {
+    let q = supabase
+      .from('transacoes')
+      .select('hash_importacao')
+      .eq('metodo_pagamento_id', metodoId)
+      .not('hash_importacao', 'is', null);
+    if (datas.length) q = q.gte('data_transacao', datas[0]).lte('data_transacao', datas[datas.length - 1]);
+    return q.order('id').range(de, ate);
+  });
   const hashSet = new Set((existentes ?? []).map(r => r.hash_importacao as string));
 
   // 2) reusa processarLinhas: monta linhas cruas com sinal no valor e mapeamento direto
@@ -159,7 +171,7 @@ export async function inserirLote(
   function resolverDataFatura(dataTransacao: string): string {
     if (metodo?.tipo === 'cartao_credito' && metodo.dia_fechamento) {
       const [y, mo, d] = dataTransacao.split('-').map(Number);
-      return calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento).toISOString().split('T')[0];
+      return isoData(calcularDataFatura(new Date(y, mo - 1, d), metodo.dia_fechamento));
     }
     return dataTransacao;
   }

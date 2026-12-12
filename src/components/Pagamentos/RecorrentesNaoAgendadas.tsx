@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { Sparkles, Plus, X, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
+import { falhou } from '@/components/ui/confirmar';
 import { formatarMoeda } from '@/lib/dateUtils';
 import { acharRecorrentes, normalizar, type Recorrente } from '@/lib/recorrentes';
 import type { Categoria, MetodoPagamento } from '@/types';
@@ -37,14 +38,15 @@ export default function RecorrentesNaoAgendadas({ contas, categorias, metodos, o
 
     // Parcelamentos ficam de fora: uma compra em 10x aparece em 10 meses e
     // pareceria conta fixa, mas acaba — virar conta agendada seria errado.
-    const { data } = await supabase
+    const { data } = await buscarTudo((de, ate) => supabase
       .from('transacoes')
       .select('descricao, valor, data_fatura, data_transacao, parcela_total, categorias(nome), metodos_pagamento(nome)')
       .gte('data_fatura', desde)
       .lt('valor', 0)
       .or('parcela_total.is.null,parcela_total.lte.1')
       .order('data_fatura', { ascending: false })
-      .limit(1000);
+      .order('id')
+      .range(de, ate));
 
     const rows = (data ?? []) as unknown as {
       descricao: string; valor: number; data_fatura: string | null; data_transacao: string;
@@ -76,7 +78,7 @@ export default function RecorrentesNaoAgendadas({ contas, categorias, metodos, o
 
   async function cadastrar(r: Recorrente) {
     setSalvando(r.chave);
-    await supabase.from('contas_agendadas').insert({
+    const erro = await falhou(await supabase.from('contas_agendadas').insert({
       nome: r.descricao,
       // Mensal, não por lançamento: a conta agendada representa o mês inteiro.
       valor_previsto: Number(r.mediaMensal.toFixed(2)),
@@ -87,18 +89,18 @@ export default function RecorrentesNaoAgendadas({ contas, categorias, metodos, o
       total_parcelas: null,
       mes_inicio: new Date().getMonth() + 1,
       ano_inicio: new Date().getFullYear(),
-    });
+    }), 'cadastrar');
     setSalvando(null);
-    onCadastrada();
+    if (!erro) onCadastrada();
   }
 
   const visiveis = sugestoes.filter(r => !dispensadas.includes(r.chave)).slice(0, 5);
   if (visiveis.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-[#B5ED7A]/25 bg-[#B5ED7A]/[0.06] p-4 space-y-3">
+    <div className="rounded-xl border border-primary/25 bg-primary/[0.06] p-4 space-y-3">
       <div className="flex items-center gap-2">
-        <Sparkles size={14} className="text-[#B5ED7A]" />
+        <Sparkles size={14} className="text-primary" />
         <p className="text-sm font-semibold text-zinc-800 dark:text-white">
           Você paga isto todo mês e não está no calendário
         </p>
@@ -117,7 +119,7 @@ export default function RecorrentesNaoAgendadas({ contas, categorias, metodos, o
             <button
               onClick={() => cadastrar(r)}
               disabled={salvando === r.chave}
-              className="flex items-center gap-1 rounded-lg bg-[#B5ED7A] px-2.5 py-1.5 text-xs font-medium text-[#131316] disabled:opacity-50 shrink-0"
+              className="flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-[#131316] disabled:opacity-50 shrink-0"
             >
               {salvando === r.chave ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
               Cadastrar

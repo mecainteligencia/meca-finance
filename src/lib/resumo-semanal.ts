@@ -1,4 +1,5 @@
 import { supabaseAdmin } from './supabase-admin';
+import { buscarTudo } from './supabase';
 import { getAIConfig, buildAIHeaders } from './config';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -32,13 +33,15 @@ export async function montarResumoSemanal(hojeISO: string): Promise<ResumoSemana
 
   // Por data_transacao, não data_fatura: um resumo semanal fala de quando você gastou.
   // Fatura de cartão é sempre datada no dia 1º e jogaria o mês inteiro numa semana só.
-  const { data } = await supabaseAdmin
+  // Paginado: o banco devolve no máximo 1000 linhas por consulta, mesmo com .limit maior.
+  const { data } = await buscarTudo((de, ate) => supabaseAdmin
     .from('transacoes')
     .select('valor, data_transacao, categorias(nome)')
     .lt('valor', 0)
     .gte('data_transacao', inicioJanela)
     .lt('data_transacao', hojeISO)
-    .limit(2000);
+    .order('id')
+    .range(de, ate));
 
   const linhas = (data ?? []) as unknown as {
     valor: number; data_transacao: string;

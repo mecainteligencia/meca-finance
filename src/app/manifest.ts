@@ -29,6 +29,21 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     background_color: '#131316',
     theme_color: '#131316',
     orientation: 'portrait-primary',
+    // Aparecem ao segurar o ícone do app (Android e computador; o iPhone ignora).
+    // "Compartilhar" no app do banco → Financeiro → o comprovante é lido pela foto.
+    // Recebido pelo service worker (public/sw.js). Só o Android oferece isso.
+    // O tipo do Next 14 para share_target não conhece `params.files` (da especificação
+    // Web Share Target nível 2, que o Chrome do Android usa); daí o cast.
+    share_target: {
+      action: '/compartilhar',
+      method: 'post',
+      enctype: 'multipart/form-data',
+      params: { files: [{ name: 'comprovante', accept: ['image/*'] }] },
+    } as unknown as MetadataRoute.Manifest['share_target'],
+    shortcuts: [
+      { name: 'Novo gasto', short_name: 'Novo gasto', url: '/dashboard?novo=1' },
+      { name: 'Foto do comprovante', short_name: 'Foto', url: '/importar?tab=imagem' },
+    ],
     // `maskable` = a imagem ocupa o tile inteiro. Só com `any`, o Android desenha
     // o ícone reduzido sobre um fundo branco, mesmo já sendo quadrado.
     icons: [

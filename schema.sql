@@ -49,8 +49,15 @@ create table if not exists metodos_pagamento (
   nome            text not null,
   tipo            text not null check (tipo in ('a_vista', 'cartao_credito')),
   dia_vencimento  integer,
-  dia_fechamento  integer
+  dia_fechamento  integer,
+  -- Saldo que o banco informa no OFX (LEDGERBAL), gravado na importação.
+  saldo_banco     numeric,
+  saldo_banco_em  date
 );
+
+-- Instalações anteriores ao saldo por conta.
+alter table metodos_pagamento add column if not exists saldo_banco numeric;
+alter table metodos_pagamento add column if not exists saldo_banco_em date;
 
 create table if not exists categorias (
   id                    uuid primary key default gen_random_uuid(),
@@ -159,9 +166,14 @@ create table if not exists transacoes (
   receita_recorrente_id   uuid references receitas_recorrentes(id) on delete set null,
   -- Conta do calendário que este lançamento quitou. Sempre escolhido à mão em
   -- Contas a Pagar; vários lançamentos podem apontar para a mesma conta/mês.
-  pagamento_mensal_id     uuid references pagamentos_mensais(id) on delete set null
+  pagamento_mensal_id     uuid references pagamentos_mensais(id) on delete set null,
+  -- Código que o banco dá a cada transação no OFX (FITID). Reconhece a mesma
+  -- transação numa nova importação mesmo se o banco mudar o texto da descrição.
+  fitid                   text
 );
 create index if not exists idx_transacoes_pagamento_mensal on transacoes(pagamento_mensal_id);
+-- Instalações anteriores ao FITID.
+alter table transacoes add column if not exists fitid text;
 
 create table if not exists importacoes (
   id                    uuid primary key default gen_random_uuid(),
@@ -254,6 +266,27 @@ create table if not exists transferencia_termos (
   created_at  timestamptz default now()
 );
 
+-- Objetivos de economia (tela Objetivos). O valor guardado vem dos aportes
+-- registrados à mão ou, com metodo_pagamento_id, do saldo daquela conta (OFX).
+create table if not exists objetivos (
+  id                    uuid primary key default gen_random_uuid(),
+  nome                  text not null,
+  valor_alvo            numeric not null check (valor_alvo > 0),
+  prazo                 date,
+  metodo_pagamento_id   uuid references metodos_pagamento(id) on delete set null,
+  created_at            timestamptz default now()
+);
+
+-- Valor guardado (positivo) ou retirado (negativo) de um objetivo.
+create table if not exists objetivos_aportes (
+  id            uuid primary key default gen_random_uuid(),
+  objetivo_id   uuid not null references objetivos(id) on delete cascade,
+  valor         numeric not null check (valor <> 0),
+  data          date not null default (now() at time zone 'America/Sao_Paulo')::date,
+  created_at    timestamptz default now()
+);
+create index if not exists idx_objetivos_aportes_objetivo on objetivos_aportes (objetivo_id);
+
 -- ============================================================
 -- ÍNDICES
 -- ============================================================
@@ -293,7 +326,7 @@ begin
     'receitas_recorrentes', 'transacoes', 'contas_agendadas', 'pagamentos_mensais',
     'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
     'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
-    'compras_listas', 'compras_lista_itens'
+    'compras_listas', 'compras_lista_itens', 'objetivos', 'objetivos_aportes'
   ]
   loop
     execute format('alter table %I enable row level security', t);
@@ -311,6 +344,107 @@ alter table notificacoes_enviadas enable row level security;
 drop policy if exists auth_read on notificacoes_enviadas;
 create policy auth_read on notificacoes_enviadas for select to authenticated using (true);
 
+-- Verificação em duas etapas (Configurações > Segurança). Política RESTRICTIVE
+-- soma-se às de cima: quem ativou o app autenticador e entrou só com a senha
+-- (sessão aal1) não lê nem grava nada. Quem não ativou continua como antes.
+-- A função fica num schema que a API não expõe e lê auth.mfa_factors por
+-- dentro (security definer): a tabela guarda o segredo do autenticador.
+create schema if not exists privado;
+grant usage on schema privado to authenticated;
+
+create or replace function privado.duas_etapas_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
+      or not exists (
+        select 1 from auth.mfa_factors
+        where user_id = auth.uid() and status = 'verified'
+      );
+$$;
+revoke all on function privado.duas_etapas_ok() from public;
+grant execute on function privado.duas_etapas_ok() to authenticated;
+
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'metodos_pagamento', 'categorias', 'origens_receita', 'regras_categorizacao',
+    'receitas_recorrentes', 'transacoes', 'contas_agendadas', 'pagamentos_mensais',
+    'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
+    'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
+    'compras_listas', 'compras_lista_itens', 'notificacoes_enviadas',
+    'objetivos', 'objetivos_aportes'
+  ]
+  loop
+    execute format('drop policy if exists %I on %I', t || '_duas_etapas', t);
+    -- (select ...) avalia a função uma vez por consulta, não uma vez por linha.
+    execute format(
+      'create policy %I on %I as restrictive for all to authenticated '
+      'using ((select privado.duas_etapas_ok())) with check ((select privado.duas_etapas_ok()))',
+      t || '_duas_etapas', t
+    );
+  end loop;
+end $$;
+
+-- ============================================================
+-- CONECTOR (Claude, ChatGPT...): só o que as ferramentas dele usam.
+--
+-- O acesso que a IA recebe pelo login do conector vale como o seu e, usado direto
+-- na API do Supabase, leria as chaves guardadas em configuracoes e apagaria qualquer
+-- coisa. Ele se distingue pela marca client_id no token. Estas regras RESTRICTIVE o
+-- limitam a: ler cadastros, lançamentos e contas a pagar; ler da configuração só os
+-- membros; lançar transações marcadas como do conector; e desfazer as que ele mesmo
+-- lançou nas últimas 24 horas. O app não tem client_id e não é afetado.
+-- ============================================================
+
+create or replace function privado.eh_conector() returns boolean
+language sql stable set search_path = '' as $$
+  select (auth.jwt() ->> 'client_id') is not null;
+$$;
+revoke all on function privado.eh_conector() from public;
+grant execute on function privado.eh_conector() to authenticated;
+
+do $$
+declare
+  t text;
+  fora text := 'not (select privado.eh_conector())';
+  -- Tabelas que as ferramentas leem por inteiro.
+  leitura text[] := array['metodos_pagamento', 'categorias', 'origens_receita', 'transacoes',
+                          'contas_agendadas', 'pagamentos_mensais'];
+begin
+  foreach t in array array[
+    'metodos_pagamento', 'categorias', 'origens_receita', 'regras_categorizacao',
+    'receitas_recorrentes', 'transacoes', 'contas_agendadas', 'pagamentos_mensais',
+    'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
+    'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
+    'compras_listas', 'compras_lista_itens', 'notificacoes_enviadas',
+    'objetivos', 'objetivos_aportes'
+  ]
+  loop
+    execute format('drop policy if exists %I on %I', t || '_conector_ler', t);
+    if not t = any(leitura) then
+      execute format('create policy %I on %I as restrictive for select to authenticated using (%s)',
+        t || '_conector_ler', t,
+        case when t = 'configuracoes' then fora || ' or chave = ''membros''' else fora end);
+    end if;
+
+    execute format('drop policy if exists %I on %I', t || '_conector_gravar', t);
+    execute format('create policy %I on %I as restrictive for insert to authenticated with check (%s)',
+      t || '_conector_gravar', t,
+      case when t = 'transacoes' then fora || ' or origem_importacao = ''conector''' else fora end);
+
+    execute format('drop policy if exists %I on %I', t || '_conector_alterar', t);
+    execute format('create policy %I on %I as restrictive for update to authenticated using (%s)',
+      t || '_conector_alterar', t, fora);
+
+    execute format('drop policy if exists %I on %I', t || '_conector_apagar', t);
+    execute format('create policy %I on %I as restrictive for delete to authenticated using (%s)',
+      t || '_conector_apagar', t,
+      case when t = 'transacoes'
+        then fora || ' or (origem_importacao = ''conector'' and created_at > now() - interval ''1 day'')'
+        else fora end);
+  end loop;
+end $$;
+
 -- ============================================================
 -- SEED mínimo (preferência de notificação; não sobrescreve se já existir)
 -- ============================================================
@@ -318,3 +452,56 @@ create policy auth_read on notificacoes_enviadas for select to authenticated usi
 insert into configuracoes (chave, valor) values
   ('notif_horario', '09:00')
 on conflict (chave) do nothing;
+
+-- Data da instalação: o app insiste em ativar os lembretes só na primeira semana.
+insert into configuracoes (chave, valor) values
+  -- ISO com Z: o Date.parse do Safari não lê o formato padrão do Postgres.
+  ('instalado_em', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+on conflict (chave) do nothing;
+
+-- Segredo que o agendamento abaixo envia para a rota de lembretes.
+-- Só cria se faltar: Configurações > Notificações também pode gerá-lo.
+insert into configuracoes (chave, valor) values
+  ('cron_secret', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
+on conflict (chave) do nothing;
+
+-- ============================================================
+-- AGENDAMENTO DOS LEMBRETES
+--
+-- A cada minuto o Supabase chama /api/notifications/run, que só envia depois
+-- do horário escolhido no app e no máximo uma vez por dia. Essas chamadas
+-- também mantêm o projeto gratuito ativo: o Supabase pausa projetos sem uso.
+--
+-- O endereço do app não fica aqui: o próprio app grava o seu (chave app_url)
+-- na primeira vez que alguém abre. Até lá, o agendamento não chama nada.
+-- Rodar de novo só substitui o agendamento de mesmo nome.
+-- ============================================================
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+select cron.schedule(
+  'notif-payments-tick',
+  '* * * * *',
+  $cron$
+  select net.http_post(
+    url     := (select valor from configuracoes where chave = 'app_url') || '/api/notifications/run',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select valor from configuracoes where chave = 'cron_secret')
+    ),
+    body    := '{}'::jsonb
+  )
+  where exists (select 1 from configuracoes where chave = 'app_url' and valor like 'https://%');
+  $cron$
+);
+
+-- ============================================================
+-- VERSÃO DO BANCO — sempre a última instrução do arquivo.
+-- Suba o número junto com SCHEMA_VERSAO em src/lib/versao.ts sempre que o
+-- código passar a depender de algo novo aqui. Abaixo do esperado, o app
+-- mostra o aviso "rode o schema.sql".
+-- ============================================================
+
+insert into configuracoes (chave, valor) values ('schema_versao', '7')
+on conflict (chave) do update set valor = excluded.valor, updated_at = now();

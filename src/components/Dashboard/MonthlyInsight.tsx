@@ -25,13 +25,13 @@ const STATUS_CONFIG = {
     sparkColor: 'text-emerald-600',
   },
   neutro: {
-    border: 'border-[#B5ED7A]/20 dark:border-[#B5ED7A]/15',
-    bar: 'from-[#B5ED7A]/30 via-[#B5ED7A]/50 to-transparent',
-    badge: 'bg-[#B5ED7A]/10 text-[#131316] dark:bg-[#B5ED7A]/15 dark:text-[#B5ED7A]',
+    border: 'border-primary/20 dark:border-primary/15',
+    bar: 'from-primary/30 via-primary/50 to-transparent',
+    badge: 'bg-primary/10 text-[#131316] dark:bg-primary/15 dark:text-primary',
     icon: Minus,
-    iconColor: 'text-[#B5ED7A]',
-    sparkBg: 'bg-[#B5ED7A]/10 dark:bg-[#B5ED7A]/10',
-    sparkColor: 'text-[#B5ED7A]',
+    iconColor: 'text-primary',
+    sparkBg: 'bg-primary/10 dark:bg-primary/10',
+    sparkColor: 'text-primary',
   },
   alerta: {
     border: 'border-amber-200',
@@ -103,7 +103,7 @@ export default function MonthlyInsight({ insight, carregando, mes, ano }: Props)
               {/* Insights como pills */}
               <div className="flex flex-wrap gap-2">
                 {insight.insights.map((item, i) => (
-                  <div key={i} className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 rounded-xl text-xs text-zinc-700 font-medium">
+                  <div key={i} className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 dark:bg-white/5 rounded-xl text-xs text-zinc-700 dark:text-[#B8B8B8] font-medium">
                     {mostrarEmojis && <span>{item.icone}</span>}
                     <span>{item.texto}</span>
                   </div>

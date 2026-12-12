@@ -3,9 +3,11 @@ import { Inter, Outfit, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { InstallAppButton } from '@/components/InstallAppButton';
+import { RaizValores } from '@/components/ValoresOcultos';
 import { getGeneralConfig } from '@/lib/config';
+import { SCRIPT_TEMA } from '@/lib/tema';
 
-/** Fundo do app (o mesmo do `body` em globals.css e do splash no manifest). */
+/** Fundo do tema escuro padrão (o mesmo do `body` em globals.css e do splash no manifest). */
 const FUNDO = '#131316';
 
 // O browser guarda o favicon por URL e não revalida quando ela não muda — trocar
@@ -39,11 +41,15 @@ export const viewport: Viewport = {
   maximumScale: 1,
   // Mesma cor do fundo do app: a barra do sistema não pisca em outro tom na abertura.
   themeColor: FUNDO,
+  // Avisa o navegador antes do CSS: a tela em branco do carregamento e os
+  // controles nativos (select, calendário, barra de rolagem) já saem escuros.
+  colorScheme: 'dark',
 };
 
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
 const outfit = Outfit({ subsets: ['latin'], display: 'swap', variable: '--font-display' });
-const jetbrains = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-mono' });
+// Sem preload: aparece só em chaves e códigos, não precisa atrasar a abertura de toda tela.
+const jetbrains = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-mono', preload: false });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -55,9 +61,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       style={{ backgroundColor: FUNDO }}
       suppressHydrationWarning
     >
-      <head />
-      <body style={{ backgroundColor: FUNDO }}>
-        <ThemeProvider>{children}</ThemeProvider>
+      <head>
+        {/* Aplica o tema escolhido neste aparelho antes da primeira pintura (src/lib/tema.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+      </head>
+      {/* Sem fundo próprio: até o CSS chegar, aparece o do <html>, que o script acima já acertou. */}
+      <body>
+        <ThemeProvider>
+          <RaizValores>{children}</RaizValores>
+        </ThemeProvider>
         <InstallAppButton />
       </body>
     </html>

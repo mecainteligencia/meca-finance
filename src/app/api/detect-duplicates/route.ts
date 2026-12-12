@@ -28,8 +28,8 @@ export async function POST(req: NextRequest) {
     const { apiKey, baseUrl, model } = await getAIConfig();
 
     if (!apiKey) {
-      // Sem IA, retorna vazio (não bloqueia o import)
-      return NextResponse.json({ suspeitos: [] });
+      // Sem IA (ela é opcional): avisa quem chamou, que decide o que fazer com os pares.
+      return NextResponse.json({ suspeitos: [], semIA: true });
     }
 
     const listaFormatada = pares.map((p, i) =>
@@ -79,10 +79,12 @@ Se não houver suspeitos, retorne: {"suspeitos": []}`;
     const data = await response.json();
     const content = data.choices?.[0]?.message?.content ?? '';
     const resultado = extrairJson<{ suspeitos: ResultadoDuplicata[] }>(content);
-    if (!resultado) {
-      return NextResponse.json({ suspeitos: [] });
-    }
-    return NextResponse.json(resultado);
+    // Só índices que estavam no lote: um índice inventado marcaria a linha errada.
+    const indices = new Set(pares.map(p => p.indice));
+    const suspeitos = (Array.isArray(resultado?.suspeitos) ? resultado.suspeitos : [])
+      .filter(s => s && indices.has(Number(s.indice)))
+      .map(s => ({ indice: Number(s.indice), motivo: String(s.motivo ?? 'Parece a mesma transação') }));
+    return NextResponse.json({ suspeitos });
   } catch (err) {
     console.error('Erro detect-duplicates:', err);
     // Nunca bloqueia o import

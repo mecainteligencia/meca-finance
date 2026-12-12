@@ -10,6 +10,7 @@ import SeletorProduto from './SeletorProduto';
 import Portal from '@/components/ui/Portal';
 import DateField from '@/components/ui/DateField';
 import { fileParaBase64 } from '@/lib/imagem';
+import { hojeISO } from '@/lib/dateUtils';
 
 interface Props {
   produtos: ComprasProduto[];
@@ -18,10 +19,6 @@ interface Props {
 }
 
 type Aba = 'cupom' | 'foto' | 'manual';
-
-function hoje(): string {
-  return new Date().toISOString().split('T')[0];
-}
 
 /**
  * Roda `fn` segurando o wake lock da tela. Com a tela apagada o celular congela
@@ -51,7 +48,7 @@ export default function RegistrarCompraModal({ produtos, onClose, onSalvo }: Pro
 
   // Conferência (compartilhada entre cupom e foto)
   const [itens, setItens] = useState<ItemConferencia[] | null>(null);
-  const [dataCompra, setDataCompra] = useState(hoje());
+  const [dataCompra, setDataCompra] = useState(hojeISO());
   const [chaveNfe, setChaveNfe] = useState<string | null>(null);
 
   // Fluxo NFC-e (link)
@@ -60,14 +57,14 @@ export default function RegistrarCompraModal({ produtos, onClose, onSalvo }: Pro
   // Fluxo manual
   const [mProdutoId, setMProdutoId] = useState('');
   const [mValor, setMValor] = useState('');
-  const [mData, setMData] = useState(hoje());
+  const [mData, setMData] = useState(hojeISO());
 
   const produtosPayload = produtos.map((p) => ({ id: p.id, nome: p.nome }));
 
   /** Recebe o resultado de qualquer fonte (link ou foto) e monta a conferência. */
   async function carregarConferencia(parsed: NfceParseResult) {
     const comApelidos = await aplicarApelidos(parsed.itens ?? []);
-    setDataCompra(parsed.data || hoje());
+    setDataCompra(parsed.data || hojeISO());
     setChaveNfe(parsed.chave_nfe ?? null);
     setItens(
       comApelidos.map((it) => ({

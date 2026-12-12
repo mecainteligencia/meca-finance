@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Sparkles, Check, X, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api-fetch';
-import { dataFaturaDe } from '@/lib/dateUtils';
-import type { Categoria, MetodoPagamento, AISugestao, FiltroMes, OrigemReceita, Transacao } from '@/types';
+import { dataFaturaDe, hojeISO } from '@/lib/dateUtils';
+import type { Categoria, MetodoPagamento, AISugestao, FiltroMes, OrigemReceita, RegraCategorizacao, Transacao } from '@/types';
 import { useMembros } from '@/lib/membros';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
 import DateField from '@/components/ui/DateField';
@@ -33,7 +33,7 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
   const [descricao, setDescricao] = useState(transacaoEditar?.descricao ?? '');
   const [valor, setValor] = useState(transacaoEditar ? String(Math.abs(transacaoEditar.valor)) : '');
   const [dataTransacao, setDataTransacao] = useState(
-    transacaoEditar?.data_transacao ?? new Date().toISOString().split('T')[0]
+    transacaoEditar?.data_transacao ?? hojeISO()
   );
   // Vazio até o usuário escolher: a lista de membros chega do banco depois da
   // primeira renderização, então o padrão é resolvido na hora de exibir/salvar.
@@ -71,17 +71,23 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
   const [erro, setErro] = useState('');
 
   const descricaoTimer = useRef<ReturnType<typeof setTimeout>>();
+  const regrasCache = useRef<Promise<RegraCategorizacao[]>>();
 
   async function buscarSugestao(desc: string) {
     if (!desc.trim() || desc.trim().length < 3) return;
 
-    // Camada 1: regras rígidas
-    const { data: regra } = await supabase
-      .from('regras_categorizacao')
-      .select('*')
-      .ilike('termo_busca', `%${desc.trim()}%`)
-      .limit(1)
-      .maybeSingle();
+    // Camada 1: regras rígidas, no mesmo sentido da importação: o termo da regra
+    // dentro da descrição, e o mais longo (mais específico) vence. Carregadas uma
+    // vez por formulário, não a cada tecla. csvImport sob demanda: ele traz o
+    // papaparse, que não precisa pesar no painel.
+    const { normalizarTexto } = await import('@/lib/csvImport');
+    regrasCache.current ??= buscarTudo<RegraCategorizacao>((de, ate) =>
+      supabase.from('regras_categorizacao').select('*').order('id').range(de, ate)
+    ).then(({ data }) => (data ?? [])
+      .map(r => ({ ...r, termo_busca: normalizarTexto(r.termo_busca) }))
+      .sort((a, b) => b.termo_busca.length - a.termo_busca.length));
+    const descNorm = normalizarTexto(desc);
+    const regra = (await regrasCache.current).find(r => r.termo_busca && descNorm.includes(r.termo_busca));
 
     if (regra) {
       if (regra.categoria_id_sugerida) setCategoriaId(regra.categoria_id_sugerida);
@@ -391,17 +397,17 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
             required
           />
           {buscandoIA && (
-            <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B5ED7A] animate-spin" />
+            <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-primary animate-spin" />
           )}
         </div>
       </div>
 
       {/* Sugestão IA — só para despesas */}
       {sugestaoIA && tipoValor === 'despesa' && (
-        <div className="flex items-start gap-3 p-3 rounded-xl bg-[#B5ED7A]/10 border border-[#B5ED7A]/20 animate-fade-in">
-          <Sparkles size={16} className="text-[#B5ED7A] mt-0.5 shrink-0" />
+        <div className="flex items-start gap-3 p-3 rounded-xl bg-primary/10 border border-primary/20 animate-fade-in">
+          <Sparkles size={16} className="text-primary mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-[#B5ED7A]">Sugestão da IA</p>
+            <p className="text-xs font-medium text-primary">Sugestão da IA</p>
             <p className="text-xs text-zinc-600 dark:text-[#B8B8B8] mt-0.5">
               {sugestaoIA.categoria_nome} {sugestaoIA.metodo_nome ? `· ${sugestaoIA.metodo_nome}` : ''}
             </p>
@@ -411,7 +417,7 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
           </div>
           <div className="flex gap-1 shrink-0">
             <button type="button" onClick={aceitarSugestao}
-              className="p-1.5 rounded-lg bg-[#B5ED7A]/20 hover:bg-[#B5ED7A]/30 text-[#B5ED7A] transition-colors"
+              className="p-1.5 rounded-lg bg-primary/20 hover:bg-primary/30 text-primary transition-colors"
               title="Aceitar">
               <Check size={14} />
             </button>
@@ -499,9 +505,9 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
                 {[1, 2, 3, 6, 10, 12].map(n => (
                   <button key={n} type="button" onClick={() => setParcelas(String(n))}
                     className={`text-xs px-2 py-1.5 rounded-lg border transition-colors ${
-                      parseInt(parcelas) === n ? 'border-[#B5ED7A]/40 text-[#131316]' : 'bg-zinc-200 dark:bg-[#18181B] border-zinc-300 dark:border-white/10 text-zinc-600 dark:text-[#B8B8B8] hover:text-zinc-800 dark:hover:text-white'
+                      parseInt(parcelas) === n ? 'border-primary/40 text-[#131316]' : 'bg-zinc-200 dark:bg-[#18181B] border-zinc-300 dark:border-white/10 text-zinc-600 dark:text-[#B8B8B8] hover:text-zinc-800 dark:hover:text-white'
                     }`}
-                    style={parseInt(parcelas) === n ? { background: '#B5ED7A' } : {}}>
+                    style={parseInt(parcelas) === n ? { background: 'rgb(var(--cor-primaria))' } : {}}>
                     {n}x
                   </button>
                 ))}

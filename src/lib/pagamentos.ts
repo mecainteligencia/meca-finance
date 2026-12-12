@@ -31,6 +31,21 @@ export async function recomputarValorPago(pagamentoId: string): Promise<number |
   return valor;
 }
 
+/**
+ * Apaga transações (por id ou pelo grupo de parcelas) e recalcula as contas a pagar
+ * a que estavam vinculadas. Toda exclusão passa por aqui: apagar direto deixava o
+ * valor_pago da conta inflado.
+ */
+export async function apagarTransacoes(coluna: 'id' | 'grupo_parcela', valores: string[]) {
+  const { data } = await supabase
+    .from('transacoes').select('pagamento_mensal_id')
+    .in(coluna, valores).not('pagamento_mensal_id', 'is', null);
+  // Apaga pelo filtro, não pela lista lida: se a leitura falhar, a exclusão ainda acontece.
+  const { error } = await supabase.from('transacoes').delete().in(coluna, valores);
+  for (const id of new Set((data ?? []).map(t => t.pagamento_mensal_id as string))) await recomputarValorPago(id);
+  return { error };
+}
+
 /** Contas/mês afetadas por apagar estas transações, para recalcular depois. */
 export async function pagamentosVinculados(transacaoIds: string[]): Promise<string[]> {
   if (!transacaoIds.length) return [];

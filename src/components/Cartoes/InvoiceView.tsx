@@ -4,14 +4,15 @@ import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { apagarTransacoes } from '@/lib/pagamentos';
 import { formatarMoeda, calcularDataFatura } from '@/lib/dateUtils';
 import TransactionModal from '@/components/TransactionForm/TransactionModal';
 import type { MetodoPagamento, Transacao, GastoPorCategoria, Categoria, OrigemReceita } from '@/types';
-import { confirmar } from '@/components/ui/confirmar';
+import { confirmar, falhou } from '@/components/ui/confirmar';
 
 const DonutChart = dynamic(() => import('./DonutChart'), {
   ssr: false,
-  loading: () => <div className="h-48 bg-zinc-100 rounded-xl animate-pulse" />,
+  loading: () => <div className="h-48 bg-zinc-100 dark:bg-white/5 rounded-xl animate-pulse" />,
 });
 
 interface Props {
@@ -87,10 +88,10 @@ export default function InvoiceView({ cartao }: Props) {
   async function excluir(t: Transacao) {
     if (t.grupo_parcela) {
       if (!await confirmar(`"${t.descricao}" é parcelada (${t.parcela_num}/${t.parcela_total}). Excluir TODAS as parcelas?`)) return;
-      await supabase.from('transacoes').delete().eq('grupo_parcela', t.grupo_parcela);
+      await falhou(await apagarTransacoes('grupo_parcela', [t.grupo_parcela]), 'excluir');
     } else {
       if (!await confirmar(`Excluir "${t.descricao}"?`)) return;
-      await supabase.from('transacoes').delete().eq('id', t.id);
+      await falhou(await apagarTransacoes('id', [t.id]), 'excluir');
     }
     carregar();
   }
@@ -109,7 +110,7 @@ export default function InvoiceView({ cartao }: Props) {
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setOffset(o => o - 1)}
-                className="p-1 rounded-md text-zinc-400 hover:text-[#B5ED7A] hover:bg-[#B5ED7A]/10 transition-colors"
+                className="p-1 rounded-md text-zinc-400 hover:text-primary hover:bg-primary/10 transition-colors"
                 title="Fatura anterior"
               >
                 <ChevronLeft size={14} />
@@ -117,7 +118,7 @@ export default function InvoiceView({ cartao }: Props) {
               <p className="text-xs text-zinc-500 uppercase tracking-wider">Fatura {mesFaturaLabel}</p>
               <button
                 onClick={() => setOffset(o => o + 1)}
-                className="p-1 rounded-md text-zinc-400 hover:text-[#B5ED7A] hover:bg-[#B5ED7A]/10 transition-colors"
+                className="p-1 rounded-md text-zinc-400 hover:text-primary hover:bg-primary/10 transition-colors"
                 title="Próxima fatura"
               >
                 <ChevronRight size={14} />
@@ -125,7 +126,7 @@ export default function InvoiceView({ cartao }: Props) {
               {offset !== 0 && (
                 <button
                   onClick={() => setOffset(0)}
-                  className="text-[10px] text-zinc-400 hover:text-[#B5ED7A] underline underline-offset-2 ml-1"
+                  className="text-[10px] text-zinc-400 hover:text-primary underline underline-offset-2 ml-1"
                 >
                   atual
                 </button>
@@ -149,7 +150,7 @@ export default function InvoiceView({ cartao }: Props) {
           ainda são do mês anterior e apareceriam sob o rótulo do mês novo. */}
       {loading && (
         <div className="h-40 flex items-center justify-center">
-          <div className="w-6 h-6 border-2 border-[#B5ED7A]/20 border-t-[#B5ED7A] rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
         </div>
       )}
 
@@ -177,7 +178,7 @@ export default function InvoiceView({ cartao }: Props) {
                       {t.descricao}
                     </span>
                     {t.parcela_num && t.parcela_total && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#B5ED7A]/10 text-[#B5ED7A] border border-[#B5ED7A]/20 tabular-nums shrink-0">
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 tabular-nums shrink-0">
                         {t.parcela_num}/{t.parcela_total}
                       </span>
                     )}
@@ -193,10 +194,10 @@ export default function InvoiceView({ cartao }: Props) {
                 </span>
 
                 {/* Ações */}
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-1 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => setEditando(t)}
-                    className="p-1.5 rounded-lg hover:bg-[#B5ED7A]/10 text-zinc-400 dark:text-zinc-500 hover:text-[#B5ED7A] transition-colors"
+                    className="p-1.5 rounded-lg hover:bg-primary/10 text-zinc-400 dark:text-zinc-500 hover:text-primary transition-colors"
                     title="Editar"
                   >
                     <Pencil size={13} />

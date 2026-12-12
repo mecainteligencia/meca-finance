@@ -1,22 +1,12 @@
 'use client';
 
-import { createContext, useContext } from 'react';
+import { useEffect } from 'react';
+import { aplicarTema, temaSalvo } from '@/lib/tema';
 
-type Theme = 'dark';
-
-const ThemeContext = createContext<{ theme: Theme; toggle: () => void }>({
-  theme: 'dark',
-  toggle: () => {},
-});
-
-export function useTheme() {
-  return useContext(ThemeContext);
-}
-
+// O script do <head> (layout.tsx) já pintou o tema certo antes da primeira
+// pintura; aqui só se acerta a cor da barra do sistema, cuja meta tag o Next
+// coloca depois do script.
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  return (
-    <ThemeContext.Provider value={{ theme: 'dark', toggle: () => {} }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  useEffect(() => aplicarTema(temaSalvo()), []);
+  return <>{children}</>;
 }

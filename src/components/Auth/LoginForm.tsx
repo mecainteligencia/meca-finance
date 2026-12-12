@@ -1,8 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import CodigoDuasEtapas, { precisaSegundaEtapa } from './CodigoDuasEtapas';
+import EntrarComCodigo from './EntrarComCodigo';
+
+/** Para onde ir depois de entrar: o ?voltar= (ex.: a autorização de um conector), só se for deste site. */
+function destino(): string {
+  const voltar = new URLSearchParams(window.location.search).get('voltar');
+  if (!voltar) return '/dashboard';
+  const url = new URL(voltar, window.location.origin);
+  return url.origin === window.location.origin ? url.pathname + url.search : '/dashboard';
+}
 
 export default function LoginForm() {
   const router = useRouter();
@@ -10,6 +20,84 @@ export default function LoginForm() {
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const [recuperando, setRecuperando] = useState(false);
+  const [linkEnviado, setLinkEnviado] = useState(false);
+  const [etapaCodigo, setEtapaCodigo] = useState(false);
+  const [porCodigo, setPorCodigo] = useState(false);
+
+  // Quem já passou pela senha mas não pelo código volta para cá (o AuthGuard
+  // redireciona): pula direto para o código em vez de pedir a senha de novo.
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session && await precisaSegundaEtapa()) setEtapaCodigo(true);
+    });
+  }, []);
+
+  async function enviarLink(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setCarregando(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/redefinir-senha`,
+    });
+    setCarregando(false);
+    // Rate limit e erro de configuração aparecem; "e-mail não cadastrado" o Supabase
+    // não revela, e a mensagem de sucesso também não, para não confirmar quem tem acesso.
+    if (error) {
+      setErro(error.status === 429
+        ? 'Muitas tentativas. Espere alguns minutos e tente de novo.'
+        : 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.');
+      return;
+    }
+    setLinkEnviado(true);
+  }
+
+  if (recuperando) {
+    return (
+      <div className="card p-8">
+        {linkEnviado ? (
+          <p className="text-sm text-zinc-600 dark:text-[#B8B8B8]">
+            Se <strong className="text-zinc-900 dark:text-white">{email}</strong> tiver acesso ao app, um link para criar uma senha nova chega nesse e-mail em alguns minutos. Confira também o spam.
+          </p>
+        ) : (
+          <form onSubmit={enviarLink} className="space-y-5">
+            <p className="text-sm text-zinc-600 dark:text-[#B8B8B8]">
+              Informe seu e-mail. Você vai receber um link para criar uma senha nova.
+            </p>
+            <div>
+              <label className="label">Email</label>
+              <input
+                type="email"
+                className="input"
+                placeholder="seu@email.com"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                autoFocus
+              />
+            </div>
+            {erro && (
+              <p className="text-sm text-rose-600 bg-rose-400/10 border border-rose-400/20 rounded-xl px-3 py-2">
+                {erro}
+              </p>
+            )}
+            <button type="submit" disabled={carregando} className="btn-primary w-full flex items-center justify-center gap-2 py-3">
+              {carregando && <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+              Enviar link
+            </button>
+          </form>
+        )}
+        <button
+          type="button"
+          onClick={() => { setRecuperando(false); setLinkEnviado(false); setErro(''); }}
+          className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
+        >
+          Voltar para o login
+        </button>
+      </div>
+    );
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -24,7 +112,31 @@ export default function LoginForm() {
       return;
     }
 
-    router.replace('/dashboard');
+    setCarregando(false);
+    await aposEntrar();
+  }
+
+  // Depois de entrar (por senha ou por código do e-mail): pede o app autenticador
+  // se a pessoa ativou a verificação em duas etapas.
+  async function aposEntrar() {
+    if (await precisaSegundaEtapa()) {
+      setPorCodigo(false);
+      setEtapaCodigo(true);
+      return;
+    }
+    router.replace(destino());
+  }
+
+  if (porCodigo) {
+    return <EntrarComCodigo onEntrou={aposEntrar} onVoltar={() => setPorCodigo(false)} />;
+  }
+
+  if (etapaCodigo) {
+    return (
+      <div className="card p-8">
+        <CodigoDuasEtapas onVerificado={() => router.replace(destino())} />
+      </div>
+    );
   }
 
   return (
@@ -73,6 +185,20 @@ export default function LoginForm() {
           Entrar
         </button>
       </form>
+      <button
+        type="button"
+        onClick={() => { setPorCodigo(true); setErro(''); }}
+        className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
+      >
+        Entrar com código por e-mail
+      </button>
+      <button
+        type="button"
+        onClick={() => { setRecuperando(true); setErro(''); }}
+        className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
+      >
+        Esqueci minha senha
+      </button>
     </div>
   );
 }
