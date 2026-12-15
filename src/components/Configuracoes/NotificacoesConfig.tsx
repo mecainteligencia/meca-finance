@@ -95,7 +95,7 @@ export default function NotificacoesConfig() {
 
   const inscrito = estado === 'ativo' || estado === 'inativo';
 
-  // O agendamento do Supabase (schema.sql) chama este endereço a cada minuto.
+  // O agendamento do Supabase (schema.sql) chama este endereço às 9h e às 21h.
   async function usarEsteEndereco() {
     const origem = window.location.origin;
     await supabase
@@ -186,12 +186,16 @@ export default function NotificacoesConfig() {
             </div>
             <div className="flex items-center gap-2">
               {salvandoHorario && <Loader2 size={14} className="animate-spin text-zinc-400" />}
-              <input
-                type="time"
-                value={horario}
+              {/* O agendamento roda só às 9h e às 21h (schema.sql): qualquer outro horário
+                  seria enviado na execução seguinte, então só essas duas são oferecidas. */}
+              <select
+                value={horario <= '09:00' ? '09:00' : '21:00'}
                 onChange={(e) => salvarHorario(e.target.value)}
                 className="rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181B] px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-100"
-              />
+              >
+                <option value="09:00">Manhã (9h)</option>
+                <option value="21:00">Noite (21h)</option>
+              </select>
             </div>
           </div>
           <div className="mt-4 flex items-start gap-2 text-xs text-zinc-500 dark:text-[#888]">

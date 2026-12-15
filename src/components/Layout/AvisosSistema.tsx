@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, Database, Download, X, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { Bell, Database, Download, Landmark, Tags, X, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { hojeISO } from '@/lib/dateUtils';
 import { getEstadoNotificacoes, subscribeDevice, garantirChavesPush } from '@/lib/push';
+import { contarPendentes, descreverPendentes } from '@/lib/pendentes';
 import { SCHEMA_VERSAO, VERSAO_APP, REPO_PUBLICO, LINK_ATUALIZAR, versaoMaisNova } from '@/lib/versao';
 
-type Aviso = 'banco' | 'versao' | 'notificacoes';
+type Aviso = 'banco' | 'versao' | 'notificacoes' | 'pluggy' | 'categorias';
 
 const DIA = 86_400_000;
 
@@ -34,6 +36,7 @@ async function versaoRemota(): Promise<string | null> {
 // Uma vez por carga do app, mesmo que o layout remonte (ex.: ao sair do guia de boas-vindas).
 let verificacao: Promise<Aviso[]> | null = null;
 const dispensadosNaSessao = new Set<Aviso>();
+let pendentes = { gastos: 0, receitas: 0 };
 
 async function verificar(): Promise<Aviso[]> {
   const avisos: Aviso[] = [];
@@ -46,7 +49,7 @@ async function verificar(): Promise<Aviso[]> {
 
   if (Number(cfg.schema_versao ?? 0) < SCHEMA_VERSAO) avisos.push('banco');
 
-  // O agendamento dos lembretes (schema.sql) chama este endereço a cada minuto.
+  // O agendamento dos lembretes (schema.sql) chama este endereço às 9h e às 21h.
   // Gravado só se faltar: abrir o app por um endereço de teste não pode desviar os lembretes.
   const origem = window.location.origin;
   if (!cfg.app_url && !enderecoLocal(origem)) {
@@ -66,6 +69,28 @@ async function verificar(): Promise<Aviso[]> {
   if (Date.now() - instalado < 7 * DIA && localStorage.getItem('aviso-notif-dispensado') !== hojeISO()) {
     if ((await getEstadoNotificacoes()) === 'sem-permissao') avisos.push('notificacoes');
   }
+
+  // Consentimento Open Finance expirado ou vencendo em 15 dias (ignora se a tabela ainda não existir).
+  const limite = new Date(Date.now() + 15 * DIA).toISOString().slice(0, 10);
+  const { data: itensErro } = await supabase
+    .from('pluggy_itens')
+    .select('id')
+    .eq('ativo', true)
+    .or(`status.in.(LOGIN_ERROR,OUTDATED,WAITING_USER_INPUT),consentimento_expira_em.lt.${limite}`)
+    .limit(1);
+  if (itensErro && itensErro.length > 0) avisos.push('pluggy');
+
+  // Lançamentos sem categoria/origem. Fora da própria lista de pendentes (ela já mostra
+  // tudo) e no máximo uma vez por dia depois de dispensado.
+  if (!window.location.search.includes('pendentes')
+    && localStorage.getItem('aviso-categorias-dispensado') !== hojeISO()) {
+    const p = await contarPendentes().catch(() => null);
+    if (p && p.gastos + p.receitas > 0) {
+      pendentes = p;
+      avisos.push('categorias');
+    }
+  }
+
   return avisos;
 }
 
@@ -82,6 +107,7 @@ export default function AvisosSistema() {
   function dispensar(aviso: Aviso) {
     dispensadosNaSessao.add(aviso);
     if (aviso === 'notificacoes') localStorage.setItem('aviso-notif-dispensado', hojeISO());
+    if (aviso === 'categorias') localStorage.setItem('aviso-categorias-dispensado', hojeISO());
     if (aviso === 'versao') {
       const cache = JSON.parse(localStorage.getItem('versao-remota') ?? 'null');
       if (cache?.versao) localStorage.setItem('aviso-versao-dispensado', cache.versao);
@@ -134,6 +160,27 @@ export default function AvisosSistema() {
             <a href={LINK_ATUALIZAR} target="_blank" rel="noopener noreferrer" className="underline">Como atualizar</a>
           </span>
           {fechar('versao')}
+        </div>
+      )}
+      {avisos.includes('pluggy') && (
+        <div className={`${linha} bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300`}>
+          <Landmark size={13} className="shrink-0" />
+          <span className="flex-1 min-w-0">
+            Um banco do Open Finance precisa renovar o consentimento no Meu Pluggy (venceu ou vence em até 15 dias).{' '}
+            <Link href="/configuracoes?tab=open-finance" className="underline">Ver conexões</Link>
+          </span>
+          {fechar('pluggy')}
+        </div>
+      )}
+      {avisos.includes('categorias') && (
+        <div className={`${linha} bg-primary/10 border-primary/20 text-primary`}>
+          <Tags size={13} className="shrink-0" />
+          <span className="flex-1 min-w-0">
+            Você tem {descreverPendentes(pendentes)}.{' '}
+            {/* <a> e não <Link>: a lista de pendentes lê o endereço ao abrir o dashboard. */}
+            <a href="/dashboard?pendentes=1" className="underline">Classificar</a>
+          </span>
+          {fechar('categorias')}
         </div>
       )}
       {avisos.includes('notificacoes') && (

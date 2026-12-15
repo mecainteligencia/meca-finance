@@ -156,13 +156,27 @@ Nesse caso, atenção: passa a ser **tudo ou nada**. Existindo `AI_API_KEY` no a
 
 ### Lembretes de conta a vencer
 
-Não precisa configurar nada. O `schema.sql` já cria um agendamento no próprio Supabase que chama o app a cada minuto, de graça. O app só envia depois do horário escolhido em **Configurações → Notificações**, no máximo um lembrete por dia de cada tipo.
+Não precisa configurar nada. O `schema.sql` já cria um agendamento no próprio Supabase que chama o app duas vezes por dia, às 9h e às 21h, de graça. Em **Configurações → Notificações** você escolhe receber de manhã ou à noite; é no máximo um lembrete por dia de cada tipo.
 
 O endereço que o agendamento chama é gravado pelo próprio app na primeira vez que alguém o abre. Ele aparece em **Configurações → Notificações**, com um botão para corrigir se você trocar de domínio.
 
 Essas chamadas também mantêm o projeto ativo: o Supabase gratuito pausa projetos que ficam uma semana sem uso.
 
 Na primeira semana depois da instalação, o app mostra no topo um convite para ativar os lembretes em cada aparelho que ainda não ativou.
+
+### Sincronização automática via Open Finance (Meu Pluggy — gratuito)
+
+Para puxar automaticamente entradas, gastos, saldos e faturas de cartão de crédito sem pagar mensalidade, o app suporta a conta pessoal gratuita do **[Meu Pluggy](https://meu.pluggy.ai)** (Open Finance regulamentado pelo Banco Central, somente leitura — até 5 bancos por CPF, com suporte a até 2 titulares para casais):
+
+1. Crie sua conta gratuita em [meu.pluggy.ai](https://meu.pluggy.ai) e conecte seus bancos via Open Finance.
+2. Entre em [dashboard.pluggy.ai](https://dashboard.pluggy.ai) com o mesmo login, crie uma aplicação em **Applications** e gere o **Client ID** e o **Client Secret**.
+3. Em **Customization → Connectors → Personal → Direct Connectors**, ative o conector **MeuPluggy**. *(Conecte seus bancos ainda durante os 15 dias iniciais do dashboard; depois disso, o acesso pessoal pelo conector MeuPluggy continua gratuito).*
+4. Em **Applications → sua app → Ir para Demo**, conecte via **MeuPluggy** e copie o **Item ID** de cada banco no menu `···`.
+5. No Financeiro, abra **Configurações → Open Finance**, cole o **Client ID**, o **Client Secret** e os **Item IDs**, vincule cada conta/cartão descoberto ao método correspondente do app e defina a data inicial de importação.
+
+A sincronização pode rodar de três formas (todas gratuitas): pelo botão **Sincronizar agora**, automaticamente **2x por dia (08h e 20h)** via `pg_cron` do Supabase, ou por **Webhook** (`https://SEU-APP.vercel.app/api/webhooks/pluggy`) configurado no painel da Pluggy com o *Webhook Signing Secret* (cole o segredo completo, com o prefixo `whsec_`). Compras no cartão aparecem no dia seguinte, ainda com a fatura aberta, e são atualizadas quando a fatura fecha. A autorização do Meu Pluggy vale 1 ano: o app avisa 15 dias antes de vencer.
+
+Se preferir manter as chaves da Pluggy fora do banco, cadastre `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e `PLUGGY_WEBHOOK_SECRET` (e opcionalmente sufixo `_2` para o segundo titular) nas variáveis de ambiente da Vercel.
 
 ### Usar pelo Claude ou pelo ChatGPT (conector)
 

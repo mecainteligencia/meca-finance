@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "verificar-schema": "node scripts/verificar-schema.mjs",
+    "verificar-pluggy": "node scripts/verificar-pluggy.mts",
     "aplicar-schema": "node scripts/aplicar-schema.mjs"
   },
   "dependencies": {

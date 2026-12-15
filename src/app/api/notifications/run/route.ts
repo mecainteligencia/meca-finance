@@ -80,8 +80,11 @@ export async function POST(req: NextRequest) {
       .eq('chave', 'notif_horario')
       .maybeSingle();
     const horario = cfg?.valor ?? '09:00';
+    // O agendamento só roda às 9h e às 21h: horário depois das 21h (salvo quando a tela
+    // aceitava qualquer hora) nunca seria alcançado e os lembretes parariam de vez.
+    const limite = Math.min(horarioParaMinutos(horario), 21 * 60);
 
-    if (!force && agoraMinutosSP() < horarioParaMinutos(horario)) {
+    if (!force && agoraMinutosSP() < limite) {
       return NextResponse.json({ ran: false, skipped: 'not-time', horario });
     }
 

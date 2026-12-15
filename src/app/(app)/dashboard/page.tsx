@@ -17,6 +17,7 @@ import { mesAtual, formatarMoeda } from '@/lib/dateUtils';
 import type { Transacao, Categoria, MetodoPagamento, ResumoDashboard, FiltroMes, OrigemReceita } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
 import { apagarTransacoes } from '@/lib/pagamentos';
+import { listarPendentes } from '@/lib/pendentes';
 import { useTelaGrande } from '@/lib/useTelaGrande';
 
 function isPagamentoFatura(t: Transacao) {
@@ -82,6 +83,8 @@ export default function DashboardPage() {
   const telaGrande = useTelaGrande();
   // Categoria escolhida na Visão Anual; a tabela remonta ao trocar de aba e já nasce filtrada.
   const [catFiltro, setCatFiltro] = useState<{ id: string; nome: string } | null>(null);
+  // Lista de lançamentos sem categoria/origem (aberta pelo aviso ou pela notificação).
+  const [pendentes, setPendentes] = useState(false);
 
   // Painel lateral de cards (minimizável)
   const [painelAberto, setPainelAberto] = useState(true);
@@ -90,8 +93,14 @@ export default function DashboardPage() {
     if (localStorage.getItem('dashboard-painel') === '0') setPainelAberto(false);
     // Atalho "Novo gasto" do ícone do app (manifest): abre o formulário direto.
     // Lido do window e não do useSearchParams, que exigiria um Suspense na página.
-    if (new URLSearchParams(window.location.search).has('novo')) {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('novo')) {
       setModalAberto(true);
+      router.replace('/dashboard');
+    }
+    if (params.has('pendentes')) {
+      setPendentes(true);
+      setAba('transacoes');
       router.replace('/dashboard');
     }
   }, [router]);
@@ -117,15 +126,16 @@ export default function DashboardPage() {
 
   const carregar = useCallback(async () => {
     setLoading(true);
-    const [atual, anterior] = await Promise.all([
+    const [atual, anterior, pend] = await Promise.all([
       fetchResumo(filtro),
       fetchResumo(mesAnterior(filtro)),
+      pendentes ? listarPendentes().catch(() => []) : null,
     ]);
-    setTransacoes(atual.transacoes);
+    setTransacoes(pend ?? atual.transacoes);
     setResumo(atual.resumo);
     setResumoAnt(anterior.resumo);
     setLoading(false);
-  }, [filtro]);
+  }, [filtro, pendentes]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -221,7 +231,7 @@ export default function DashboardPage() {
               <LayoutGrid size={14} /> Visão Anual
             </button>
             <button
-              onClick={() => { setCatFiltro(null); setAba('transacoes'); }}
+              onClick={() => { setCatFiltro(null); setPendentes(false); setAba('transacoes'); }}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
                 aba === 'transacoes'
                   ? 'text-[#131316] dark:text-[#131316]'
@@ -244,7 +254,7 @@ export default function DashboardPage() {
             </button>
           </div>
           <div className="flex items-center gap-2 ml-auto">
-            <MonthSelector filtro={filtro} onChange={setFiltro} />
+            <MonthSelector filtro={filtro} onChange={f => { setPendentes(false); setFiltro(f); }} />
             <button
               onClick={() => setSeletorAberto(true)}
               className="btn-primary flex items-center gap-1.5 py-1.5 px-3.5 text-sm"
@@ -298,7 +308,12 @@ export default function DashboardPage() {
             ) : (
               <div className="card p-5 animate-fade-in">
                 <div className="flex items-center justify-between mb-5">
-                  <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white">Transações do mês</h2>
+                  <h2 className="text-base font-display font-semibold text-zinc-900 dark:text-white">
+                    {pendentes ? 'Para classificar · últimos 30 dias' : 'Transações do mês'}
+                    {pendentes && (
+                      <button onClick={() => setPendentes(false)} className="ml-3 text-xs font-medium text-primary underline">Ver o mês</button>
+                    )}
+                  </h2>
                   <span className="text-xs text-zinc-500 dark:text-[#B8B8B8] bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/5 px-3 py-1 rounded-full font-semibold">
                     {transacoes.length} registro{transacoes.length !== 1 ? 's' : ''}
                   </span>
@@ -328,8 +343,12 @@ export default function DashboardPage() {
         {/* Mobile: lista de transações recentes */}
         <div className="lg:hidden space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-zinc-500 dark:text-[#888] uppercase tracking-wider">Últimas transações</h2>
-            {!loading && (
+            <h2 className="text-sm font-semibold text-zinc-500 dark:text-[#888] uppercase tracking-wider">
+              {pendentes ? 'Para classificar' : 'Últimas transações'}
+            </h2>
+            {pendentes ? (
+              <button onClick={() => setPendentes(false)} className="text-xs font-medium text-primary underline">Ver o mês</button>
+            ) : !loading && (
               <span className="text-xs text-zinc-400 dark:text-[#555]">{transacoes.length} no mês</span>
             )}
           </div>
@@ -341,11 +360,11 @@ export default function DashboardPage() {
             </div>
           ) : transacoes.length === 0 ? (
             <div className="text-center py-10 text-zinc-400 dark:text-[#555] text-sm">
-              Nenhuma transação neste mês
+              {pendentes ? 'Tudo classificado.' : 'Nenhuma transação neste mês'}
             </div>
           ) : (
             <div className="space-y-2">
-              {transacoes.slice(0, 10).map(t => {
+              {(pendentes ? transacoes : transacoes.slice(0, 10)).map(t => {
                 const isFatPag = isPagamentoFatura(t);
                 return (
                   <button
@@ -366,7 +385,7 @@ export default function DashboardPage() {
                   </button>
                 );
               })}
-              {transacoes.length > 10 && (
+              {!pendentes && transacoes.length > 10 && (
                 <p className="text-center text-xs text-zinc-400 dark:text-[#555] py-2">
                   +{transacoes.length - 10} transações mais neste mês
                 </p>

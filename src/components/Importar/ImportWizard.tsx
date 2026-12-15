@@ -546,7 +546,7 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
         // Aqui é a única camada que enxerga esse caso.
         const { data: transacoesExistentes } = await buscarTudo((de, ate) => supabase
           .from('transacoes')
-          .select('descricao, valor, data_transacao, metodo_pagamento_id')
+          .select('descricao, valor, data_transacao, metodo_pagamento_id, origem_importacao, parcela_num')
           .gte('data_transacao', dMin.toISOString().split('T')[0])
           .lte('data_transacao', dMax.toISOString().split('T')[0])
           .order('id')
@@ -596,6 +596,14 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
                   conta: nomeConta(exato.metodo_pagamento_id),
                 },
               };
+              // Já veio pelo Open Finance nesta conta: o texto do banco difere do CSV e o
+              // hash não pega. Desmarca (parcela só com o mesmo número, senão a 3/10 do
+              // CSV some por causa da 2/10 da Pluggy, que tem a mesma data de compra).
+              if (!outraConta && exato.origem_importacao === 'pluggy'
+                && (exato.parcela_num ?? null) === (l.parcelaNum ?? null)) {
+                l.incluir = false;
+                novasSuspeitas[i].motivo += ' — já veio pelo Open Finance, desmarcado';
+              }
               continue;
             }
 
@@ -1184,8 +1192,8 @@ export default function ImportWizard({ categorias: categoriasProp, metodos, orig
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
               <span>
                 {totalSuspeitas} lançamento(s) parecem já existir (mesmo valor e data próxima) —
-                o motivo e a transação parecida estão em cada linha. Eles seguem <strong>marcados</strong>:
-                confira e desmarque os que forem repetidos.
+                o motivo e a transação parecida estão em cada linha. Os que já vieram pelo Open Finance
+                nesta conta vêm desmarcados; os demais seguem <strong>marcados</strong>: confira e desmarque os que forem repetidos.
               </span>
             </div>
           )}

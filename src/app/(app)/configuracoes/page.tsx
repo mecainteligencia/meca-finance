@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { CreditCard, Tag, Sparkles, Bell, Brush, ArrowLeftRight, Download, ShieldCheck, ChevronRight, ChevronLeft } from 'lucide-react';
+import { CreditCard, Tag, Sparkles, Bell, Brush, ArrowLeftRight, Download, ShieldCheck, ChevronRight, ChevronLeft, Landmark } from 'lucide-react';
 import MetodosManager from '@/components/Gerenciar/MetodosManager';
 import CategoriasManager from '@/components/Gerenciar/CategoriasManager';
 import AIConfigForm from '@/components/Gerenciar/AIConfigForm';
@@ -13,14 +13,16 @@ import MeusDados from '@/components/Configuracoes/MeusDados';
 import Seguranca from '@/components/Configuracoes/Seguranca';
 import SeletorTema from '@/components/Configuracoes/SeletorTema';
 import ConectorIA from '@/components/Configuracoes/ConectorIA';
+import OpenFinanceConfig from '@/components/Configuracoes/OpenFinanceConfig';
 import { useTelaGrande } from '@/lib/useTelaGrande';
 
-type Aba = 'cartoes' | 'categorias' | 'ia' | 'notificacoes' | 'personalizacao' | 'contas-internas' | 'dados' | 'seguranca';
+type Aba = 'cartoes' | 'categorias' | 'open-finance' | 'ia' | 'notificacoes' | 'personalizacao' | 'contas-internas' | 'dados' | 'seguranca';
 type Item = { id: Aba; label: string; icon: typeof CreditCard };
 
 const grupos: { titulo: string; itens: Item[] }[] = [
   { titulo: 'Dinheiro', itens: [
     { id: 'cartoes', label: 'Cartões & contas', icon: CreditCard },
+    { id: 'open-finance', label: 'Open Finance', icon: Landmark },
     { id: 'categorias', label: 'Categorias & orçamento', icon: Tag },
     { id: 'contas-internas', label: 'Contas internas', icon: ArrowLeftRight },
   ] },
@@ -101,6 +103,7 @@ function ConfiguracoesContent() {
             </div>
           )}
           {atual.id === 'cartoes' && <MetodosManager />}
+          {atual.id === 'open-finance' && <OpenFinanceConfig />}
           {atual.id === 'categorias' && <CategoriasManager initialEditId={editParam} />}
           {atual.id === 'ia' && (
             <div className="space-y-5">

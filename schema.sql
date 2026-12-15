@@ -287,6 +287,41 @@ create table if not exists objetivos_aportes (
 );
 create index if not exists idx_objetivos_aportes_objetivo on objetivos_aportes (objetivo_id);
 
+-- Conexões Open Finance (Pluggy / Meu Pluggy gratuito para uso pessoal).
+-- Contas pessoais na Pluggy não têm endpoint de listagem de items, então cada
+-- itemId copiado do Meu Pluggy fica registrado aqui com o status do último sync.
+create table if not exists pluggy_itens (
+  id                    uuid primary key default gen_random_uuid(),
+  pluggy_item_id        text not null unique,
+  apelido               text not null,
+  perfil                text not null default 'principal' check (perfil in ('principal', 'secundario')),
+  status                text,
+  ultimo_erro           text,
+  ultima_sincronizacao  timestamptz,
+  consentimento_expira_em timestamptz,  -- autorização do Meu Pluggy dura 1 ano
+  ativo                 boolean not null default true,
+  created_at            timestamptz not null default now()
+);
+
+-- Mapeia cada conta/cartão exposto por um itemId da Pluggy para um método do app.
+-- metodo_pagamento_id nulo significa conta ignorada na sincronização.
+create table if not exists pluggy_contas (
+  id                    uuid primary key default gen_random_uuid(),
+  item_id               uuid not null references pluggy_itens(id) on delete cascade,
+  pluggy_account_id     text not null unique,
+  pluggy_type           text not null check (pluggy_type in ('BANK', 'CREDIT')),
+  pluggy_nome           text not null,
+  metodo_pagamento_id   uuid references metodos_pagamento(id) on delete set null,
+  criado_por            text not null default 'Usuário',
+  sincronizar_desde     date not null default (now() at time zone 'America/Sao_Paulo')::date,
+  cursor_data           date,
+  faturas               jsonb not null default '{}'::jsonb,  -- cache billId → vencimento (o Open Finance limita a 30 consultas/mês)
+  ativo                 boolean not null default true,
+  created_at            timestamptz not null default now()
+);
+create index if not exists idx_pluggy_contas_item on pluggy_contas (item_id);
+create index if not exists idx_pluggy_contas_metodo on pluggy_contas (metodo_pagamento_id);
+
 -- ============================================================
 -- ÍNDICES
 -- ============================================================
@@ -300,6 +335,9 @@ create index if not exists idx_pagamentos_mensais_mes on pagamentos_mensais (ano
 create index if not exists idx_regras_termo on regras_categorizacao (termo_busca);
 create index if not exists idx_transacoes_grupo_parcela on transacoes (grupo_parcela);
 create unique index if not exists idx_transacoes_hash_importacao on transacoes (hash_importacao) where (hash_importacao is not null);
+-- Restrito a 'pluggy:%' para nunca falhar em bancos que já tinham OFX antigos
+-- com FITIDs repetidos (alguns bancos emitem FITID = 0 no OFX).
+create unique index if not exists idx_transacoes_metodo_fitid on transacoes (metodo_pagamento_id, fitid) where (fitid like 'pluggy:%');
 create index if not exists idx_transacoes_metodo on transacoes (metodo_pagamento_id);
 create index if not exists idx_transacoes_categoria on transacoes (categoria_id);
 create index if not exists idx_transacoes_data_fatura on transacoes (data_fatura);
@@ -326,7 +364,8 @@ begin
     'receitas_recorrentes', 'transacoes', 'contas_agendadas', 'pagamentos_mensais',
     'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
     'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
-    'compras_listas', 'compras_lista_itens', 'objetivos', 'objetivos_aportes'
+    'compras_listas', 'compras_lista_itens', 'objetivos', 'objetivos_aportes',
+    'pluggy_itens', 'pluggy_contas'
   ]
   loop
     execute format('alter table %I enable row level security', t);
@@ -343,6 +382,14 @@ end $$;
 alter table notificacoes_enviadas enable row level security;
 drop policy if exists auth_read on notificacoes_enviadas;
 create policy auth_read on notificacoes_enviadas for select to authenticated using (true);
+
+-- Segredos da Pluggy (client_secret e webhook_secret) nunca ficam acessíveis
+-- pela API pública do Supabase (role authenticated): só rotas server-side com
+-- service_role leem ou gravam essas chaves.
+drop policy if exists configuracoes_pluggy_segredos on configuracoes;
+create policy configuracoes_pluggy_segredos on configuracoes as restrictive for all to authenticated
+  using (chave not like 'pluggy_%secret%')
+  with check (chave not like 'pluggy_%secret%');
 
 -- Verificação em duas etapas (Configurações > Segurança). Política RESTRICTIVE
 -- soma-se às de cima: quem ativou o app autenticador e entrou só com a senha
@@ -372,7 +419,7 @@ begin
     'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
     'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
     'compras_listas', 'compras_lista_itens', 'notificacoes_enviadas',
-    'objetivos', 'objetivos_aportes'
+    'objetivos', 'objetivos_aportes', 'pluggy_itens', 'pluggy_contas'
   ]
   loop
     execute format('drop policy if exists %I on %I', t || '_duas_etapas', t);
@@ -417,7 +464,7 @@ begin
     'importacoes', 'configuracoes', 'push_subscriptions', 'compras_produtos',
     'compras', 'compras_itens', 'compras_apelidos', 'transferencia_termos',
     'compras_listas', 'compras_lista_itens', 'notificacoes_enviadas',
-    'objetivos', 'objetivos_aportes'
+    'objetivos', 'objetivos_aportes', 'pluggy_itens', 'pluggy_contas'
   ]
   loop
     execute format('drop policy if exists %I on %I', t || '_conector_ler', t);
@@ -468,9 +515,10 @@ on conflict (chave) do nothing;
 -- ============================================================
 -- AGENDAMENTO DOS LEMBRETES
 --
--- A cada minuto o Supabase chama /api/notifications/run, que só envia depois
--- do horário escolhido no app e no máximo uma vez por dia. Essas chamadas
--- também mantêm o projeto gratuito ativo: o Supabase pausa projetos sem uso.
+-- Duas vezes por dia (9h e 21h de Brasília) o Supabase chama /api/notifications/run,
+-- que envia na primeira das duas depois do horário escolhido no app, no máximo uma
+-- vez por dia de cada tipo. Duas chamadas por dia poupam o limite gratuito da
+-- hospedagem e ainda contam como uso: o Supabase pausa projetos parados.
 --
 -- O endereço do app não fica aqui: o próprio app grava o seu (chave app_url)
 -- na primeira vez que alguém abre. Até lá, o agendamento não chama nada.
@@ -482,7 +530,7 @@ create extension if not exists pg_net;
 
 select cron.schedule(
   'notif-payments-tick',
-  '* * * * *',
+  '0 0,12 * * *',  -- 21h e 9h BRT, logo depois do sync do Open Finance
   $cron$
   select net.http_post(
     url     := (select valor from configuracoes where chave = 'app_url') || '/api/notifications/run',
@@ -496,6 +544,23 @@ select cron.schedule(
   $cron$
 );
 
+select cron.schedule(
+  'pluggy-sync-daily',
+  '0 11,23 * * *',  -- 08h e 20h BRT: o Meu Pluggy atualiza 1x/24h em horário que não controlamos
+  $cron$
+  select net.http_post(
+    url     := (select valor from configuracoes where chave = 'app_url') || '/api/pluggy/sync',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select valor from configuracoes where chave = 'cron_secret')
+    ),
+    body    := '{}'::jsonb
+  )
+  where exists (select 1 from configuracoes where chave = 'app_url' and valor like 'https://%')
+    and exists (select 1 from configuracoes where chave = 'pluggy_sync_auto' and valor = 'true');
+  $cron$
+);
+
 -- ============================================================
 -- VERSÃO DO BANCO — sempre a última instrução do arquivo.
 -- Suba o número junto com SCHEMA_VERSAO em src/lib/versao.ts sempre que o
@@ -503,5 +568,5 @@ select cron.schedule(
 -- mostra o aviso "rode o schema.sql".
 -- ============================================================
 
-insert into configuracoes (chave, valor) values ('schema_versao', '7')
+insert into configuracoes (chave, valor) values ('schema_versao', '8')
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();
