@@ -26,15 +26,9 @@ const PRESETS: Preset[] = [
     id: 'gemini',
     label: 'Google Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    modelos: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (grátis) ⭐' },
-      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite (grátis, mais rápido)' },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (pago, mais inteligente)' },
-    ],
-    modelosVisao: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (grátis, lê imagens) ⭐' },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (pago, melhor leitura)' },
-    ],
+    // Chaves novas não acessam mais a família 2.5 (404 desde dez/2026); o próprio Google indica este.
+    modelos: [{ id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (grátis) ⭐' }],
+    modelosVisao: [{ id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (grátis, lê imagens) ⭐' }],
     linkChave: 'https://aistudio.google.com/apikey',
     labelChave: 'Gerar chave gratuita no Google AI Studio',
     placeholderChave: 'AIza...',
@@ -83,8 +77,8 @@ export default function AIConfigForm() {
   const [apiKey, setApiKey] = useState('');
   const [temChave, setTemChave] = useState(false);
   const [baseUrl, setBaseUrl] = useState('https://generativelanguage.googleapis.com/v1beta/openai');
-  const [model, setModel] = useState('gemini-2.5-flash');
-  const [modelVisao, setModelVisao] = useState('gemini-2.5-flash');
+  const [model, setModel] = useState('gemini-3.5-flash-lite');
+  const [modelVisao, setModelVisao] = useState('gemini-3.5-flash-lite');
   const [provedor, setProvedor] = useState<Provedor>('gemini');
   const [mostrarKey, setMostrarKey] = useState(false);
 
@@ -204,7 +198,7 @@ export default function AIConfigForm() {
         </div>
         {provedor === 'gemini' && (
           <p className="text-xs text-emerald-600 mt-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-            O Gemini 2.0 Flash é gratuito e suporta análise de imagens (comprovantes, boletos). Ideal para este app.
+            O Gemini 3.5 Flash Lite é gratuito e suporta análise de imagens (comprovantes, boletos). Ideal para este app.
           </p>
         )}
       </div>

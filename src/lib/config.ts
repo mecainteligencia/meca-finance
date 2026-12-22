@@ -68,7 +68,7 @@ export async function getAIConfig(): Promise<AIConfig> {
     const model = process.env.AI_MODEL ?? 'meta-llama/llama-3.3-70b-instruct:free';
     return {
       apiKey: process.env.AI_API_KEY,
-      baseUrl: process.env.AI_BASE_URL ?? 'https://openrouter.ai/api/v1',
+      baseUrl: (process.env.AI_BASE_URL ?? 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
       model,
       // Se não houver modelo de visão dedicado, cai no modelo de texto.
       modelVisao: process.env.AI_MODEL_VISAO || model,
@@ -89,7 +89,7 @@ export async function getAIConfig(): Promise<AIConfig> {
   const model = map['ai_model'] ?? 'meta-llama/llama-3.3-70b-instruct:free';
   return {
     apiKey: map['ai_api_key'] ?? '',
-    baseUrl: map['ai_base_url'] ?? 'https://openrouter.ai/api/v1',
+    baseUrl: (map['ai_base_url'] ?? 'https://openrouter.ai/api/v1').replace(/\/+$/, ''), // barra final viraria //chat/completions (404)
     model,
     modelVisao: map['ai_model_visao'] || model,
   };
