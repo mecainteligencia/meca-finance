@@ -532,6 +532,48 @@ drop trigger if exists transacoes_valor_pago on transacoes;
 create trigger transacoes_valor_pago after insert or delete or update of pagamento_mensal_id, valor
   on transacoes for each row execute function privado.transacoes_valor_pago();
 
+-- Saída com a categoria de uma conta a pagar marca a conta do mês como paga e se
+-- vincula a ela. Só quando a categoria é de uma conta só (duas contas na mesma
+-- categoria ficam no manual) e o valor fica a até 20% do previsto (um Pix de R$ 10
+-- na categoria do aluguel não quita o aluguel). Conta já marcada não é tocada.
+-- Fatura de cartão fica de fora: quem a marca é o pagamento vindo do Open Finance.
+create or replace function privado.transacoes_conta_paga() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  c   public.contas_agendadas;
+  a   int := extract(year from new.data_transacao);
+  m   int := extract(month from new.data_transacao);
+  pg  uuid;
+begin
+  if new.valor >= 0 or new.categoria_id is null or new.pagamento_mensal_id is not null
+     or (tg_op = 'UPDATE' and new.categoria_id is not distinct from old.categoria_id) then
+    return new;
+  end if;
+  select * into c from public.contas_agendadas
+   where ativo and tipo <> 'fatura_cartao' and categoria_id = new.categoria_id;
+  if (select count(*) from public.contas_agendadas
+       where ativo and tipo <> 'fatura_cartao' and categoria_id = new.categoria_id) <> 1
+     or c.valor_previsto is null
+     or abs(new.valor) not between c.valor_previsto * 0.8 and c.valor_previsto * 1.2
+     or (c.total_parcelas is not null and a * 12 + m not between
+         c.ano_inicio * 12 + c.mes_inicio and c.ano_inicio * 12 + c.mes_inicio + c.total_parcelas - 1) then
+    return new;
+  end if;
+  insert into public.pagamentos_mensais (conta_id, ano, mes, pago, valor_pago, pago_em)
+  values (c.id, a, m, true, abs(new.valor), new.data_transacao::timestamptz)
+  on conflict (conta_id, ano, mes) do update
+    set pago = true, valor_pago = excluded.valor_pago, pago_em = excluded.pago_em
+    where not public.pagamentos_mensais.pago
+  returning id into pg;
+  new.pagamento_mensal_id := pg;
+  return new;
+end $$;
+revoke all on function privado.transacoes_conta_paga() from public;
+
+drop trigger if exists transacoes_conta_paga on transacoes;
+create trigger transacoes_conta_paga before insert or update of categoria_id
+  on transacoes for each row execute function privado.transacoes_conta_paga();
+
 alter table metodos_pagamento drop constraint if exists metodos_pagamento_dias_check;
 alter table metodos_pagamento add constraint metodos_pagamento_dias_check
   check (dia_fechamento between 1 and 31 and dia_vencimento between 1 and 31);
