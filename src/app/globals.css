@@ -180,3 +180,106 @@
     box-shadow: 0 0 20px rgb(var(--cor-primaria)/0.15);
   }
 }
+
+/* Abertura animada (src/components/Intro.tsx). Curvas do Material 3: "emphasized"
+   (.2,0,0,1) para o que entra — começa suave e desacelera devagar, o fade aparece
+   inteiro — e "emphasized accelerate" (.3,0,.8,.15) para o que sai.
+   - html.intro: o fundo cobre a tela desde a primeira pintura; a logo fica invisível.
+   - html.intro-play: a entrada começa. O script só põe esta classe quando o
+     navegador de fato pintou (o Safari segura a primeira pintura por segundos, e
+     uma animação que começasse sozinha terminava antes de aparecer).
+   - html.intro-fim: entrada terminada e login conferido; a logo vem para a frente
+     e o fundo se dissolve abrindo o app (aos 8 s o script força a saída).
+   No app instalado do iPhone o fundo é preto (html.intro-ios), a cor em que o iOS
+   abre o app; nos outros, o mesmo do splash do sistema e do app. */
+#intro { display: none; }
+html.intro #intro {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  align-items: center;
+  justify-content: center;
+  background: #131316;
+}
+html.intro-ios #intro { background: #000; }
+/* O fundo do <html> também, até a intro sair: fora do overlay (atrás das barras do
+   sistema) não pode aparecer outra cor. !important porque o tema põe o fundo
+   inline no <html>, e o ThemeProvider o reescreve no meio da intro. */
+html.intro-ios:not(.intro-fim) { background-color: #000 !important; }
+.intro-logo { position: relative; opacity: 0; }
+.intro-logo img { display: block; }
+.intro-ponto {
+  position: absolute;
+  left: 155.4px;
+  top: 40.6px;
+  width: 13.7px;
+  height: 13.7px;
+  border-radius: 50%;
+  background: #B5ED7A;
+  opacity: 0;
+  transform: scale(.3);
+}
+/* 0–55%: focus-in (fade, sai do desfoque, cresce até o tamanho); 55–100%: parada,
+   para a marca ser vista inteira antes de abrir. */
+html.intro-play .intro-logo { animation: intro-entra 2000ms cubic-bezier(.2, 0, 0, 1) forwards; }
+html.intro-play .intro-ponto { animation: intro-ponto 1000ms cubic-bezier(.2, 0, 0, 1) 800ms forwards; }
+/* Outros nomes de animação na saída: com o mesmo, o navegador só trocaria o atraso
+   da que já corre e pularia direto para o fim, sem o fade. */
+html.intro.intro-fim #intro { animation: intro-abre 900ms cubic-bezier(.4, 0, .2, 1) 200ms forwards; }
+html.intro.intro-fim .intro-logo { animation: intro-logo-sai 650ms cubic-bezier(.3, 0, .8, .15) forwards; }
+@keyframes intro-entra {
+  0% { opacity: 0; transform: scale(.92); filter: blur(10px); }
+  55%, 100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+@keyframes intro-ponto {
+  0% { opacity: 0; transform: scale(.3); filter: drop-shadow(0 0 0 rgb(181 237 122 / 0)); }
+  60% { opacity: 1; transform: scale(1.08); filter: drop-shadow(0 0 18px rgb(181 237 122 / .7)); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 6px rgb(181 237 122 / .35)); }
+}
+@keyframes intro-logo-sai {
+  from { opacity: 1; transform: scale(1); filter: blur(0); }
+  to { opacity: 0; transform: scale(1.15); filter: blur(6px); }
+}
+@keyframes intro-abre { to { opacity: 0; visibility: hidden; } }
+
+/* Avisos do topo (AvisosSistema): chegam segundos depois da tela e abrem espaço
+   aos poucos, em vez de empurrar o conteúdo de uma vez. */
+.aviso-entra { display: grid; animation: aviso-entra 500ms cubic-bezier(.4, 0, .2, 1); }
+.aviso-entra > * { min-height: 0; overflow: hidden; }
+@keyframes aviso-entra {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+/* A faixa de contas a vencer (PaymentAlerts) é sticky: um invólucro como o de cima
+   a prenderia nele. Anima a própria altura; 12rem cobre o máximo dela (2 alertas
+   e a linha de "+N"), e o overflow-hidden dela esconde o resto durante a abertura. */
+.faixa-entra { animation: faixa-entra 500ms cubic-bezier(.4, 0, .2, 1); }
+@keyframes faixa-entra {
+  from { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; }
+  to { max-height: 12rem; opacity: 1; }
+}
+
+/* Entrada das telas. .pagina vem do template de (app) e remonta a cada troca de
+   tela; .entrada é para telas fora dele (login). Cada bloco da tela sobe 16 px em
+   fade, um depois do outro (80 ms de intervalo), com a curva "emphasized" do
+   Material 3. Só no fill "backwards": terminada a animação o transform some, e
+   nada de position: fixed dentro da tela fica preso a um bloco transformado.
+   Ficam de fora os elementos fixos na raiz da tela (o botão flutuante da IA: o
+   botão aparecia na hora e só o ícone subia) e os blocos com animação própria
+   (animate-*: formulários que abrem na tela, abas de Configurações), que ela
+   substituiria. O atraso vem de --ordem, que não mexe na animação deles.
+   Durante a intro a entrada fica pausada e começa quando ela abre. */
+@media (prefers-reduced-motion: no-preference) {
+  .pagina > :not(.fixed) > :not([class*="animate-"]), .entrada > * {
+    animation: surge 800ms cubic-bezier(.2, 0, 0, 1) calc(var(--ordem, 0) * 80ms) backwards;
+  }
+  .pagina > * > :nth-child(2), .entrada > :nth-child(2) { --ordem: 1; }
+  .pagina > * > :nth-child(3), .entrada > :nth-child(3) { --ordem: 2; }
+  .pagina > * > :nth-child(4), .entrada > :nth-child(4) { --ordem: 3; }
+  .pagina > * > :nth-child(5), .entrada > :nth-child(5) { --ordem: 4; }
+  .pagina > * > :nth-child(n+6), .entrada > :nth-child(n+6) { --ordem: 5; }
+  html.intro:not(.intro-fim) .pagina > :not(.fixed) > *,
+  html.intro:not(.intro-fim) .entrada > * { animation-play-state: paused; }
+}
+@keyframes surge { from { opacity: 0; transform: translateY(16px); } }

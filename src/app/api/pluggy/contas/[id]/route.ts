@@ -8,12 +8,13 @@ export const dynamic = 'force-dynamic';
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
   const auth = await requireAuth(req);
   if ('error' in auth) return auth.error;
 
-  if (!UUID_RE.test(params.id)) {
+  if (!UUID_RE.test(id)) {
     return NextResponse.json({ error: 'ID de conta inválido.' }, { status: 400 });
   }
 
@@ -58,7 +59,7 @@ export async function PATCH(
     const { data, error } = await supabaseAdmin
       .from('pluggy_contas')
       .update(patch)
-      .eq('id', params.id)
+      .eq('id', id)
       .select()
       .single();
 

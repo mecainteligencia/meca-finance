@@ -9,7 +9,7 @@ export const revalidate = 0;
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   // `dynamic`/`revalidate` sozinhos não bastam para este arquivo especial do
   // Next.js — ler headers() força a renderização por request.
-  headers();
+  await headers();
   const { nomeSistema, iconeAppBase64, iconeVersao } = await getGeneralConfig();
   const mimeType = iconeAppBase64.match(/^data:([^;]+);base64,/)?.[1] ?? 'image/png';
   // Um app já instalado guarda o bitmap baixado na instalação e só rebaixa quando

@@ -71,6 +71,10 @@ assert.equal(
 assert.equal(ehNaoContaPluggy({ description: 'PIX RECEBIDO', category: 'Same person transfer' }, 'BANK', []), 'transferencia');
 assert.equal(ehNaoContaPluggy({ description: 'FATURA CARTAO', category: 'Credit card payment' }, 'BANK', []), 'fatura');
 assert.equal(ehNaoContaPluggy({ description: 'Pagamento recebido', category: null }, 'CREDIT', []), 'fatura');
+assert.equal(ehNaoContaPluggy({ description: 'Pgto fatura', category: null }, 'CREDIT', []), 'fatura');
+assert.equal(ehNaoContaPluggy({ description: 'Pagamento de cartão', category: null }, 'CREDIT', []), 'fatura');
+assert.equal(ehNaoContaPluggy({ description: 'NET PGTO RECORRENTE', category: null }, 'CREDIT', []), null);
+assert.equal(ehNaoContaPluggy({ description: 'CLARO PGTO FATU MENSAL', category: null }, 'CREDIT', []), null);
 assert.equal(ehNaoContaPluggy({ description: 'Pix para Maria Silva', category: null }, 'BANK', ['maria silva']), 'transferencia');
 assert.equal(ehNaoContaPluggy({ description: 'ESTORNO UBER *TRIP', category: null }, 'CREDIT', []), null);
 assert.equal(ehNaoContaPluggy({ description: 'SUPERMERCADO EXTRA', category: 'Groceries' }, 'CREDIT', []), null);

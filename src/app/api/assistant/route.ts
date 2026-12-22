@@ -5,6 +5,7 @@ import { getTermosTransferencia } from '@/lib/termos-transferencia';
 import { extrairJson } from '@/lib/extrair-json';
 import { acharRecorrentes, formatarParaPrompt, normalizar } from '@/lib/recorrentes';
 import { hojeISO, dataPlausivel } from '@/lib/dateUtils';
+import { casarNome } from '@/lib/casar-nome';
 
 interface MensagemChat {
   role: 'user' | 'assistant';
@@ -56,21 +57,8 @@ interface PropostaIA {
   confianca?: 'alta' | 'media' | 'baixa';
 }
 
-function acharId(lista: Lista[], nome: string | null): string | null {
-  if (!nome) return null;
-  const alvo = nome.trim().toLowerCase();
-  if (!alvo) return null;
-  const exato = lista.find(l => l.nome.toLowerCase() === alvo);
-  if (exato) return exato.id;
-  const parcial = lista.find(l => l.nome.toLowerCase().includes(alvo) || alvo.includes(l.nome.toLowerCase()));
-  return parcial?.id ?? null;
-}
-
-function acharMembro(membros: string[], nome: string | null): string | null {
-  if (!nome) return null;
-  const alvo = nome.trim().toLowerCase();
-  return membros.find(m => m.toLowerCase() === alvo || m.toLowerCase().includes(alvo)) ?? null;
-}
+const acharId = (lista: Lista[], nome: string | null) => casarNome(lista, nome, l => l.nome)?.id ?? null;
+const acharMembro = (membros: string[], nome: string | null) => casarNome(membros, nome, m => m);
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);

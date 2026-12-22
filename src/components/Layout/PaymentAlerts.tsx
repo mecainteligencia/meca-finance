@@ -74,7 +74,8 @@ export default function PaymentAlerts() {
   const extras = alertas.length - alertasMobile.length;
 
   return (
-    <div className="sticky top-0 z-40 transform-gpu border-b border-zinc-200/60 dark:border-white/5
+    // faixa-entra (globals.css): abre a altura aos poucos, sem empurrar a tela de uma vez.
+    <div className="faixa-entra sticky top-0 z-40 transform-gpu border-b border-zinc-200/60 dark:border-white/5
                     bg-white/95 dark:bg-[#0E0E10]/95
                     px-3 lg:px-8 py-2 lg:py-2.5 space-y-1.5 overflow-hidden">
       {alertasMobile.map(({ conta, status }) => (

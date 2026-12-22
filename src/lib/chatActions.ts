@@ -1,20 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase, buscarTudo } from './supabase';
-import { calcularDataFatura, dataFaturaDe, hojeISO, isoData } from './dateUtils';
+import { addMonthsISO, calcularDataFatura, dataFaturaDe, hojeISO, isoData } from './dateUtils';
+import { casarNome } from './casar-nome';
 import { processarLinhas, parseData, type LinhaCsvCrua } from './csvImport';
 import type { PropostaTransacao, MetodoPagamento, Categoria, ItemLote } from '@/types';
 import type { ImageTransactionResult } from '@/app/api/read-image/route';
 
-/** Casa um nome (vindo da IA) com um item da lista, por igualdade ou correspondência parcial. */
-function acharIdPorNome(lista: { id: string; nome: string }[], nome: string | null): string | null {
-  if (!nome) return null;
-  const alvo = nome.trim().toLowerCase();
-  if (!alvo) return null;
-  const exato = lista.find(l => l.nome.toLowerCase() === alvo);
-  if (exato) return exato.id;
-  const parcial = lista.find(l => l.nome.toLowerCase().includes(alvo) || alvo.includes(l.nome.toLowerCase()));
-  return parcial?.id ?? null;
-}
+const acharIdPorNome = (lista: { id: string; nome: string }[], nome: string | null) =>
+  casarNome(lista, nome, l => l.nome)?.id ?? null;
 
 /** Converte o resultado da leitura de imagem numa proposta editável, resolvendo nomes -> IDs. */
 export function montarPropostaImagem(
@@ -48,14 +41,6 @@ export function montarPropostaImagem(
     confianca: r.confianca,
   };
 }
-
-/** Soma n meses a uma data ISO (YYYY-MM-DD), preservando o dia. */
-function addMonthsISO(iso: string, n: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const data = new Date(y, m - 1 + n, d);
-  return isoData(data);
-}
-
 
 /**
  * Grava uma transação a partir de uma proposta confirmada no chat.

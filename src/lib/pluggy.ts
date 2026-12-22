@@ -291,10 +291,10 @@ export function ehNaoContaPluggy(
   if (base) return base;
 
   // No cartão de crédito, muitos bancos registram a quitação como "Pagamento recebido"
-  // ou "Pagamento efetuado" (sem a palavra "fatura").
+  // ou "Pagamento efetuado" (sem a palavra "fatura"); a XP manda "Pgto fatura".
   if (accountType === 'CREDIT') {
     const norm = normalizarTexto(desc);
-    if (/^pagamento (recebido|efetuado|em conta|de cartao)/.test(norm)) {
+    if (/^(pagamento|pagto|pgto)\.? (de )?(recebido|efetuado|em conta|cartao|fatura)/.test(norm)) {
       return 'fatura';
     }
   }

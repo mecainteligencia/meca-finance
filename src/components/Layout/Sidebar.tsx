@@ -123,7 +123,7 @@ export default function Sidebar() {
                        ${colapsado ? 'w-[68px] px-2' : 'w-60 px-3'}`}>
 
       {/* Logo + toggle */}
-      <div className={`flex items-center mb-8 ${colapsado ? 'justify-center' : 'justify-between px-3'}`}>
+      <div className={`flex items-center h-11 mb-8 ${colapsado ? 'justify-center' : 'justify-between px-3'}`}>
         {!colapsado && (
           // A pílula (fundo + borda + padding) emoldura o logo em texto. Com
           // imagem ela só rouba espaço, então a foto ocupa a área sozinha.
@@ -157,11 +157,6 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-0.5">
-        {!colapsado && (
-          <p className="text-[10px] font-bold text-zinc-400 dark:text-[#555] uppercase tracking-widest px-3 mb-2">
-            Menu
-          </p>
-        )}
         {links.map(item)}
 
         {/* Separa o fluxo do dinheiro dos módulos à parte. Mesmo traço do rodapé. */}
@@ -194,6 +189,13 @@ export default function Sidebar() {
           <LogOut size={16} />
           {!colapsado && 'Sair'}
         </button>
+        {/* Assinatura da marca: o topo do menu é da família (foto ou nomes). */}
+        {!colapsado && (
+          <div className="px-3 pt-3 opacity-40">
+            <img src="/logo-meca.svg" alt="Meca Finance" className="hidden dark:block h-5" />
+            <img src="/logo-meca-claro.svg" alt="Meca Finance" className="dark:hidden h-5" />
+          </div>
+        )}
       </div>
     </aside>
   );

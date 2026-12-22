@@ -383,13 +383,15 @@ alter table notificacoes_enviadas enable row level security;
 drop policy if exists auth_read on notificacoes_enviadas;
 create policy auth_read on notificacoes_enviadas for select to authenticated using (true);
 
--- Segredos da Pluggy (client_secret e webhook_secret) nunca ficam acessíveis
--- pela API pública do Supabase (role authenticated): só rotas server-side com
--- service_role leem ou gravam essas chaves.
+-- Segredos nunca ficam acessíveis pela API pública do Supabase (role
+-- authenticated): só rotas server-side com service_role leem ou gravam. Pluggy
+-- (client_secret, webhook_secret), chave da IA, chave privada de push e segredo do
+-- cron. Um script injetado na página não leva nenhum deles.
 drop policy if exists configuracoes_pluggy_segredos on configuracoes;
-create policy configuracoes_pluggy_segredos on configuracoes as restrictive for all to authenticated
-  using (chave not like 'pluggy_%secret%')
-  with check (chave not like 'pluggy_%secret%');
+drop policy if exists configuracoes_segredos on configuracoes;
+create policy configuracoes_segredos on configuracoes as restrictive for all to authenticated
+  using (chave not like 'pluggy_%secret%' and chave not in ('ai_api_key', 'vapid_private_key', 'cron_secret'))
+  with check (chave not like 'pluggy_%secret%' and chave not in ('ai_api_key', 'vapid_private_key', 'cron_secret'));
 
 -- Verificação em duas etapas (Configurações > Segurança). Política RESTRICTIVE
 -- soma-se às de cima: quem ativou o app autenticador e entrou só com a senha
@@ -493,6 +495,51 @@ begin
 end $$;
 
 -- ============================================================
+-- INTEGRIDADE: regras que o banco garante sozinho, venha a gravação do app,
+-- da Pluggy, do conector ou de um SQL à mão.
+-- ============================================================
+
+-- valor_pago de uma conta marcada como paga = soma dos lançamentos vinculados;
+-- sem vínculo, o previsto da conta. Antes só o calendário recalculava, então
+-- excluir ou mudar um lançamento por outro caminho deixava o total errado.
+-- Conta desmarcada (pago = false) não é tocada: a marcação continua manual.
+-- security definer: as regras do conector o proíbem de alterar pagamentos_mensais,
+-- e sem isso o "desfazer último lançamento" dele falharia.
+create or replace function privado.recalcular_valor_pago(p uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.pagamentos_mensais pm set valor_pago = coalesce(
+      (select sum(abs(t.valor)) from public.transacoes t where t.pagamento_mensal_id = p),
+      (select ca.valor_previsto from public.contas_agendadas ca where ca.id = pm.conta_id))
+  where pm.id = p and pm.pago;
+$$;
+revoke all on function privado.recalcular_valor_pago(uuid) from public;
+
+create or replace function privado.transacoes_valor_pago() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op <> 'INSERT' and old.pagamento_mensal_id is not null then
+    perform privado.recalcular_valor_pago(old.pagamento_mensal_id);
+  end if;
+  if tg_op <> 'DELETE' and new.pagamento_mensal_id is not null
+     and (tg_op = 'INSERT' or new.pagamento_mensal_id is distinct from old.pagamento_mensal_id) then
+    perform privado.recalcular_valor_pago(new.pagamento_mensal_id);
+  end if;
+  return null;
+end $$;
+revoke all on function privado.transacoes_valor_pago() from public;
+
+drop trigger if exists transacoes_valor_pago on transacoes;
+create trigger transacoes_valor_pago after insert or delete or update of pagamento_mensal_id, valor
+  on transacoes for each row execute function privado.transacoes_valor_pago();
+
+alter table metodos_pagamento drop constraint if exists metodos_pagamento_dias_check;
+alter table metodos_pagamento add constraint metodos_pagamento_dias_check
+  check (dia_fechamento between 1 and 31 and dia_vencimento between 1 and 31);
+alter table transacoes drop constraint if exists transacoes_parcela_check;
+alter table transacoes add constraint transacoes_parcela_check
+  check (parcela_total is null or (parcela_total >= 2 and parcela_num between 1 and parcela_total));
+
+-- ============================================================
 -- SEED mínimo (preferência de notificação; não sobrescreve se já existir)
 -- ============================================================
 
@@ -568,5 +615,5 @@ select cron.schedule(
 -- mostra o aviso "rode o schema.sql".
 -- ============================================================
 
-insert into configuracoes (chave, valor) values ('schema_versao', '8')
+insert into configuracoes (chave, valor) values ('schema_versao', '10')
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();

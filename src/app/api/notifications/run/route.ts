@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { contasPendentes, hojeSP, agoraMinutosSP, type ContaPendente } from '@/lib/notifications';
 import { montarResumoSemanal } from '@/lib/resumo-semanal';
 import { getPushConfig, type PushConfig } from '@/lib/push-config';
+import { compararSegredo } from '@/lib/pluggy';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
   const token = req.headers.get('Authorization')?.replace('Bearer ', '');
   // Segredo ausente nunca autoriza: sem isso, uma instalação recém-criada (sem
   // chaves geradas) aceitaria qualquer requisição sem Authorization.
-  if (!token || !pushCfg.cronSecrets.includes(token)) {
+  if (!token || !pushCfg.cronSecrets.some(s => compararSegredo(s, token))) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Sparkles, Check, X, Loader2 } from 'lucide-react';
 import { supabase, buscarTudo } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api-fetch';
-import { dataFaturaDe, hojeISO } from '@/lib/dateUtils';
+import { addMonthsISO, dataFaturaDe, hojeISO } from '@/lib/dateUtils';
 import type { Categoria, MetodoPagamento, AISugestao, FiltroMes, OrigemReceita, RegraCategorizacao, Transacao } from '@/types';
 import { useMembros } from '@/lib/membros';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
@@ -18,12 +18,6 @@ interface Props {
   onSalvo: () => void;
   transacaoEditar?: Transacao;
   tipoInicial?: 'despesa' | 'receita';
-}
-
-function addMonthsISO(iso: string, n: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const data = new Date(y, m - 1 + n, d);
-  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
 }
 
 export default function TransactionForm({ categorias, metodos, origens: origensIniciais, filtroMes, onSalvo, transacaoEditar, tipoInicial }: Props) {
@@ -70,8 +64,8 @@ export default function TransactionForm({ categorias, metodos, origens: origensI
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
 
-  const descricaoTimer = useRef<ReturnType<typeof setTimeout>>();
-  const regrasCache = useRef<Promise<RegraCategorizacao[]>>();
+  const descricaoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const regrasCache = useRef<Promise<RegraCategorizacao[]> | undefined>(undefined);
 
   async function buscarSugestao(desc: string) {
     if (!desc.trim() || desc.trim().length < 3) return;

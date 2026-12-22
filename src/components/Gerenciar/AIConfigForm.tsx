@@ -79,7 +79,9 @@ function detectarProvedor(baseUrl: string): Provedor {
 }
 
 export default function AIConfigForm() {
+  // A chave salva nunca volta ao navegador: o campo só recebe uma chave nova.
   const [apiKey, setApiKey] = useState('');
+  const [temChave, setTemChave] = useState(false);
   const [baseUrl, setBaseUrl] = useState('https://generativelanguage.googleapis.com/v1beta/openai');
   const [model, setModel] = useState('gemini-2.5-flash');
   const [modelVisao, setModelVisao] = useState('gemini-2.5-flash');
@@ -93,15 +95,15 @@ export default function AIConfigForm() {
   const [resultadoTeste, setResultadoTeste] = useState<{ ok: boolean; msg: string } | null>(null);
 
   useEffect(() => {
+    apiFetch('/api/config/segredos').then(r => r.ok ? r.json() : null).then(d => setTemChave(!!d?.temChaveIA));
     supabase
       .from('configuracoes')
       .select('chave, valor')
-      .in('chave', ['ai_api_key', 'ai_base_url', 'ai_model', 'ai_model_visao'])
+      .in('chave', ['ai_base_url', 'ai_model', 'ai_model_visao'])
       .then(({ data }) => {
         let temVisao = false;
         let modeloTexto = '';
         for (const row of data ?? []) {
-          if (row.chave === 'ai_api_key' && row.valor) setApiKey(row.valor);
           if (row.chave === 'ai_base_url' && row.valor) {
             setBaseUrl(row.valor);
             setProvedor(detectarProvedor(row.valor));
@@ -123,13 +125,22 @@ export default function AIConfigForm() {
     setResultadoTeste(null);
   }
 
+  /** Grava (ou, com '', remove) a chave pelo servidor. */
+  async function gravarChave(valor: string): Promise<boolean> {
+    const res = await apiFetch('/api/config/segredos', { method: 'POST', body: JSON.stringify({ acao: 'chave-ia', valor }) });
+    if (!res.ok) { await falhou({ error: true }, 'salvar a chave'); return false; }
+    setTemChave(!!valor.trim());
+    setApiKey('');
+    return true;
+  }
+
   async function salvar() {
     setSalvando(true);
     setSalvo(false);
+    if (apiKey.trim() && !(await gravarChave(apiKey))) return setSalvando(false);
     const now = new Date().toISOString();
     const erro = await falhou(await supabase.from('configuracoes').upsert(
       [
-        { chave: 'ai_api_key', valor: apiKey, updated_at: now },
         { chave: 'ai_base_url', valor: baseUrl, updated_at: now },
         { chave: 'ai_model', valor: model, updated_at: now },
         { chave: 'ai_model_visao', valor: modelVisao, updated_at: now },
@@ -205,7 +216,7 @@ export default function AIConfigForm() {
           <input
             type={mostrarKey ? 'text' : 'password'}
             className="input pr-10 font-mono text-sm"
-            placeholder={presetAtivo?.placeholderChave ?? 'Chave de API...'}
+            placeholder={temChave ? 'Chave salva. Cole outra só para trocar.' : (presetAtivo?.placeholderChave ?? 'Chave de API...')}
             value={apiKey}
             onChange={e => setApiKey(e.target.value)}
           />
@@ -217,6 +228,11 @@ export default function AIConfigForm() {
             {mostrarKey ? <EyeOff size={15} /> : <Eye size={15} />}
           </button>
         </div>
+        {temChave && (
+          <button type="button" onClick={() => gravarChave('')} className="text-xs text-zinc-500 hover:text-rose-500 mt-1.5 mr-3">
+            Remover chave salva
+          </button>
+        )}
         {presetAtivo?.linkChave && (
           <a
             href={presetAtivo.linkChave}

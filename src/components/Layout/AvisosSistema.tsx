@@ -141,6 +141,8 @@ export default function AvisosSistema() {
   );
 
   return (
+    // aviso-entra (globals.css): abre o espaço deslizando, sem empurrar a tela de uma vez.
+    <div className="aviso-entra"><div>
     <div className="border-b border-zinc-200 dark:border-white/5 bg-zinc-50/90 dark:bg-[#0E0E10]/90 px-3 lg:px-8 py-2 lg:py-2.5 space-y-1.5">
       {avisos.includes('banco') && (
         <div className={`${linha} bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300`}>
@@ -200,5 +202,6 @@ export default function AvisosSistema() {
         </div>
       )}
     </div>
+    </div></div>
   );
 }

@@ -6,6 +6,7 @@ import { InstallAppButton } from '@/components/InstallAppButton';
 import { RaizValores } from '@/components/ValoresOcultos';
 import { getGeneralConfig } from '@/lib/config';
 import { SCRIPT_TEMA } from '@/lib/tema';
+import { Intro, SCRIPT_INTRO } from '@/components/Intro';
 
 /** Fundo do tema escuro padrão (o mesmo do `body` em globals.css e do splash no manifest). */
 const FUNDO = '#131316';
@@ -29,9 +30,10 @@ export async function generateMetadata(): Promise<Metadata> {
       apple: icone,
       icon: icone,
     },
-    // O Next só emite a variante `apple-`, que o Chrome marcou como depreciada.
-    // A versão padronizada não tem atalho no objeto de metadata.
-    other: { 'mobile-web-app-capable': 'yes' },
+    // O Next 15 trocou o `appleWebApp.capable` pela tag padronizada e parou de
+    // emitir a `apple-`. Sem ela o iPhone ignora o `black-translucent` e a
+    // abertura do app instalado pisca em branco antes da intro.
+    other: { 'apple-mobile-web-app-capable': 'yes' },
   };
 }
 
@@ -64,9 +66,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Aplica o tema escolhido neste aparelho antes da primeira pintura (src/lib/tema.ts). */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_INTRO }} />
       </head>
       {/* Sem fundo próprio: até o CSS chegar, aparece o do <html>, que o script acima já acertou. */}
       <body>
+        <Intro />
         <ThemeProvider>
           <RaizValores>{children}</RaizValores>
         </ThemeProvider>

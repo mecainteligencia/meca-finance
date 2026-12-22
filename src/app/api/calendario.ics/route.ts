@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { hojeSP, ultimoDiaDoMes } from '@/lib/notifications';
 import { parcelaAtiva } from '@/lib/dateUtils';
+import { compararSegredo } from '@/lib/pluggy';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
     .maybeSingle();
 
   // 404 em vez de 401: um feed de calendário não deve confirmar que existe.
-  if (!token || !cfg?.valor || token !== cfg.valor) {
+  if (!token || !cfg?.valor || !compararSegredo(cfg.valor, token)) {
     return new NextResponse('Não encontrado', { status: 404 });
   }
 

@@ -63,7 +63,7 @@ export default function CartoesPage() {
 
           {aba === 'geral' ? (
             <div className="animate-fade-in">
-              <CardsOverview cartoes={cartoes} />
+              <CardsOverview cartoes={cartoes} onAbrirCartao={c => { setCartaoAtivo(c); setAba('detalhe'); }} />
             </div>
           ) : (
             <div className="animate-fade-in space-y-6">

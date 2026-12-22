@@ -9,6 +9,7 @@ import { formatarMoeda, calcularDataFatura } from '@/lib/dateUtils';
 import TransactionModal from '@/components/TransactionForm/TransactionModal';
 import type { MetodoPagamento, Transacao, GastoPorCategoria, Categoria, OrigemReceita } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
+import { TIPOS, tipoCompra, vazio, BarraTipos, type TipoCompra } from './tiposCompra';
 
 const DonutChart = dynamic(() => import('./DonutChart'), {
   ssr: false,
@@ -31,6 +32,7 @@ export default function InvoiceView({ cartao }: Props) {
   // em cartão que fecha em dia diferente a cada mês, a "fatura atual" pode cair no mês
   // vizinho na virada. Navegar resolve isso e dá o histórico de faturas junto.
   const [offset, setOffset] = useState(0);
+  const [filtroTipo, setFiltroTipo] = useState<TipoCompra | null>(null);
 
   const base = calcularDataFatura(new Date(), cartao.dia_fechamento ?? 1);
   const dataFaturaAtual = new Date(base.getFullYear(), base.getMonth() + offset, 1);
@@ -49,7 +51,7 @@ export default function InvoiceView({ cartao }: Props) {
     });
   }, []);
 
-  useEffect(() => { carregar(); }, [cartao.id, offset]);
+  useEffect(() => { setFiltroTipo(null); carregar(); }, [cartao.id, offset]);
 
   async function carregar() {
     setLoading(true);
@@ -97,6 +99,10 @@ export default function InvoiceView({ cartao }: Props) {
   }
 
   const totalFatura = transacoes.reduce((s, t) => s + (t.valor < 0 ? Math.abs(t.valor) : 0), 0);
+  // Mesma base do total (só débitos), para os três somarem exatamente a fatura.
+  const porTipo = vazio();
+  for (const t of transacoes) if (t.valor < 0) porTipo[tipoCompra(t)] += Math.abs(t.valor);
+  const listaVisivel = filtroTipo ? transacoes.filter(t => t.valor < 0 && tipoCompra(t) === filtroTipo) : transacoes;
   const nomesMeses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   const mesFaturaLabel = `${nomesMeses[dataFaturaAtual.getMonth()]}/${anoFatura}`;
   const filtroMes = { mes: mesFatura, ano: anoFatura };
@@ -144,6 +150,35 @@ export default function InvoiceView({ cartao }: Props) {
         {!loading && transacoes.length === 0 && (
           <p className="text-sm text-zinc-400 mt-4">Nenhuma compra nesta fatura ainda.</p>
         )}
+        {!loading && totalFatura > 0 && (
+          <div className="mt-4">
+            <BarraTipos valores={porTipo} />
+            <div className="grid grid-cols-3 gap-1 mt-2 -mx-2">
+              {TIPOS.map(({ id, label, cor }) => (
+                <button
+                  key={id}
+                  onClick={() => setFiltroTipo(f => f === id ? null : id)}
+                  disabled={porTipo[id] === 0}
+                  aria-pressed={filtroTipo === id}
+                  className={`text-left px-2 py-2 rounded-xl transition-colors disabled:opacity-40 ${
+                    filtroTipo === id ? 'bg-primary/10' : 'enabled:hover:bg-zinc-100 dark:enabled:hover:bg-white/5'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-[#888] leading-tight">
+                    <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: cor }} />
+                    {label}
+                  </span>
+                  <span className="block text-sm font-semibold tabular-nums text-zinc-900 dark:text-white mt-0.5">
+                    {formatarMoeda(porTipo[id])}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {offset > 0 && (
+              <p className="text-[11px] text-zinc-400 mt-1">Fatura futura: as compras à vista ainda vão entrar.</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Enquanto carrega o mês novo, esconde o corpo: transacoes/gastosPorCategoria
@@ -166,10 +201,17 @@ export default function InvoiceView({ cartao }: Props) {
       {!loading && transacoes.length > 0 && (
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-zinc-200">
-            <h3 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Transações da Fatura</h3>
+            <h3 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+              Transações da Fatura
+              {filtroTipo && (
+                <button onClick={() => setFiltroTipo(null)} className="ml-2 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                  {TIPOS.find(x => x.id === filtroTipo)!.label} ✕
+                </button>
+              )}
+            </h3>
           </div>
           <div className="divide-y divide-zinc-200/60 dark:divide-zinc-700/40">
-            {transacoes.map(t => (
+            {listaVisivel.map(t => (
               <div key={t.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-5 py-3 hover:bg-zinc-100/60 dark:hover:bg-zinc-800/60 transition-colors group">
                 {/* Descrição */}
                 <div className="min-w-0">

@@ -13,7 +13,7 @@ export async function recomputarValorPago(pagamentoId: string): Promise<number |
     .from('transacoes').select('valor').eq('pagamento_mensal_id', pagamentoId);
 
   const linhas = vinculadas ?? [];
-  let valor: number | null = linhas.reduce((s, t) => s + Math.abs(t.valor), 0);
+  let valor: number | null = linhas.reduce((s, t) => s + Math.round(Math.abs(t.valor) * 100), 0) / 100;
 
   if (linhas.length === 0) {
     const { data } = await supabase

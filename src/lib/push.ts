@@ -2,7 +2,6 @@
 
 import { apiFetch } from './api-fetch';
 import { supabase } from './supabase';
-import { gerarParVapid, gerarSegredo } from './vapid';
 
 /**
  * Chave pública VAPID: variável de ambiente se existir, senão a que foi gerada
@@ -73,29 +72,14 @@ export async function getEstadoNotificacoes(): Promise<EstadoPush> {
 }
 
 /**
- * Gera as chaves de notificação se ainda não existirem. Diferente do botão
- * "gerar chaves" de Configurações, nunca troca chaves existentes: trocar
- * desligaria os aparelhos já inscritos.
+ * Gera as chaves de notificação se ainda não existirem (nunca troca as que há:
+ * trocar desligaria os aparelhos já inscritos). Gera no servidor: a chave privada
+ * e o segredo do cron não passam pelo navegador.
  */
 export async function garantirChavesPush(): Promise<void> {
-  if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return;
-  const { data } = await supabase
-    .from('configuracoes')
-    .select('chave, valor')
-    .in('chave', ['vapid_public_key', 'cron_secret']);
-  const cfg = Object.fromEntries((data ?? []).map(r => [r.chave, r.valor]));
-  if (cfg.vapid_public_key) return;
-
-  const par = await gerarParVapid();
-  const agora = new Date().toISOString();
-  const linhas = [
-    { chave: 'vapid_public_key', valor: par.publicKey, updated_at: agora },
-    { chave: 'vapid_private_key', valor: par.privateKey, updated_at: agora },
-  ];
-  // O schema.sql já cria um segredo; só gera se faltar (instalação antiga).
-  if (!cfg.cron_secret) linhas.push({ chave: 'cron_secret', valor: gerarSegredo(), updated_at: agora });
-  const { error } = await supabase.from('configuracoes').upsert(linhas, { onConflict: 'chave' });
-  if (error) throw error;
+  if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || await getChavePublica()) return;
+  const res = await apiFetch('/api/config/segredos', { method: 'POST', body: JSON.stringify({ acao: 'chaves-push' }) });
+  if (!res.ok) throw new Error('Falha ao gerar as chaves de notificação');
 }
 
 /** Pede permissão, inscreve o dispositivo e registra no servidor. */

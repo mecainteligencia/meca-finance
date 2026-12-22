@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Loader2, CreditCard, CalendarClock } from 'lucide-react';
+import { CreditCard, CalendarClock, ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase, buscarTudo } from '@/lib/supabase';
 import { formatarMoeda } from '@/lib/dateUtils';
 import type { MetodoPagamento, Transacao } from '@/types';
+import { TIPOS, tipoCompra, vazio, somaTipos, BarraTipos, LegendaTipos, type PorTipo } from './tiposCompra';
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const N_MESES = 6; // fatura atual + 5 próximas
@@ -19,11 +20,15 @@ function rotuloMes(chave: string) {
 
 interface Props {
   cartoes: MetodoPagamento[];
+  onAbrirCartao: (c: MetodoPagamento) => void;
 }
 
-export default function CardsOverview({ cartoes }: Props) {
+export default function CardsOverview({ cartoes, onAbrirCartao }: Props) {
   // matriz[cartaoId][chaveMes] = total da fatura
   const [matriz, setMatriz] = useState<Record<string, Record<string, number>>>({});
+  // Divisão parcelas/à vista da fatura do mês corrente, por cartão
+  const [tipos, setTipos] = useState<Record<string, PorTipo>>({});
+  const [aberto, setAberto] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Linha do tempo: começa no mês corrente
@@ -46,7 +51,7 @@ export default function CardsOverview({ cartoes }: Props) {
     // Paginado: vários meses de cartão passam das 1000 linhas que o banco devolve por consulta.
     const { data } = await buscarTudo((de, ate) => supabase
       .from('transacoes')
-      .select('metodo_pagamento_id, valor, data_fatura')
+      .select('metodo_pagamento_id, valor, data_fatura, parcela_num, parcela_total')
       .in('metodo_pagamento_id', cartoes.map(c => c.id))
       .lt('valor', 0)
       .gte('data_fatura', inicio)
@@ -55,13 +60,16 @@ export default function CardsOverview({ cartoes }: Props) {
       .range(de, ate));
 
     const m: Record<string, Record<string, number>> = {};
-    for (const c of cartoes) m[c.id] = {};
+    const tp: Record<string, PorTipo> = {};
+    for (const c of cartoes) { m[c.id] = {}; tp[c.id] = vazio(); }
     for (const t of (data ?? []) as Partial<Transacao>[]) {
       if (!t.metodo_pagamento_id || !t.data_fatura) continue;
       const chave = t.data_fatura.slice(0, 7);
       m[t.metodo_pagamento_id][chave] = (m[t.metodo_pagamento_id][chave] ?? 0) + Math.abs(t.valor!);
+      if (chave === timeline[0]) tp[t.metodo_pagamento_id][tipoCompra(t as Transacao)] += Math.abs(t.valor!);
     }
     setMatriz(m);
+    setTipos(tp);
     setLoading(false);
   }
 
@@ -74,6 +82,10 @@ export default function CardsOverview({ cartoes }: Props) {
   );
   const faturaAtualConsolidada = totalPorMes[0];
   const totalProximos = totalPorMes.reduce((s, v) => s + v, 0);
+  const tiposTodos = vazio();
+  for (const c of cartoes) for (const { id } of TIPOS) tiposTodos[id] += tipos[c.id]?.[id] ?? 0;
+  const pctParcelado = faturaAtualConsolidada > 0
+    ? Math.round(((tiposTodos.andamento + tiposTodos.novas) / faturaAtualConsolidada) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -85,7 +97,11 @@ export default function CardsOverview({ cartoes }: Props) {
             <span className="p-2 rounded-xl bg-rose-400/10"><CreditCard size={14} className="text-rose-600" /></span>
           </div>
           <p className="text-2xl font-bold text-zinc-900 dark:text-white">{formatarMoeda(faturaAtualConsolidada)}</p>
-          <p className="text-xs text-zinc-500 mt-1">{rotuloMes(timeline[0])}</p>
+          <p className="text-xs text-zinc-500 mt-1">
+            {rotuloMes(timeline[0])}
+            {faturaAtualConsolidada > 0 && <span> · {pctParcelado}% parcelado</span>}
+          </p>
+          <div className="mt-3"><BarraTipos valores={tiposTodos} altura="h-1.5" /></div>
         </div>
         <div className="card p-5 border dark:border-primary/15">
           <div className="flex items-center justify-between mb-2">
@@ -99,25 +115,63 @@ export default function CardsOverview({ cartoes }: Props) {
 
       {/* Mobile: lista por cartão */}
       <div className="lg:hidden card p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-zinc-800 dark:text-white">Faturas por cartão</h3>
+        <div className="space-y-1.5">
+          <h3 className="text-sm font-semibold text-zinc-800 dark:text-white">Faturas por cartão</h3>
+          {faturaAtualConsolidada > 0 && <LegendaTipos />}
+        </div>
         {cartoes.map(c => {
           const faturaAtual = matriz[c.id]?.[timeline[0]] ?? 0;
           const proximoMes = matriz[c.id]?.[timeline[1]] ?? 0;
+          const tc = tipos[c.id] ?? vazio();
+          const estaAberto = aberto === c.id;
           return (
-            <div key={c.id} className="flex items-center gap-3 p-4 rounded-2xl bg-zinc-50 dark:bg-white/5 border border-zinc-200/60 dark:border-white/5">
-              <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5 shrink-0">
-                <CreditCard size={15} className="text-zinc-500 dark:text-zinc-400" />
-              </span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-zinc-800 dark:text-white truncate">{c.nome}</p>
-                <p className="text-xs text-zinc-400 dark:text-[#888] mt-0.5">
-                  {rotuloMes(timeline[0])}
-                  {proximoMes > 0 && <span className="ml-2 text-zinc-300 dark:text-zinc-600">próx. {formatarMoeda(proximoMes).replace('R$', 'R$ ').trim()}</span>}
-                </p>
-              </div>
-              <span className={`text-base font-bold tabular-nums shrink-0 ${faturaAtual > 0 ? 'text-zinc-900 dark:text-white' : 'text-zinc-300 dark:text-zinc-600'}`}>
-                {faturaAtual > 0 ? formatarMoeda(faturaAtual) : '—'}
-              </span>
+            <div key={c.id} className="rounded-2xl bg-zinc-50 dark:bg-white/5 border border-zinc-200/60 dark:border-white/5">
+              <button
+                onClick={() => setAberto(estaAberto ? null : c.id)}
+                disabled={faturaAtual === 0}
+                aria-expanded={estaAberto}
+                className="w-full text-left p-4"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="p-2 rounded-xl bg-zinc-100 dark:bg-white/5 shrink-0">
+                    <CreditCard size={15} className="text-zinc-500 dark:text-zinc-400" />
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-zinc-800 dark:text-white truncate">{c.nome}</p>
+                    <p className="text-xs text-zinc-400 dark:text-[#888] mt-0.5">
+                      {rotuloMes(timeline[0])}
+                      {proximoMes > 0 && <span className="ml-2 text-zinc-300 dark:text-zinc-600">próx. {formatarMoeda(proximoMes).replace('R$', 'R$ ').trim()}</span>}
+                    </p>
+                  </div>
+                  <span className={`text-base font-bold tabular-nums shrink-0 ${faturaAtual > 0 ? 'text-zinc-900 dark:text-white' : 'text-zinc-300 dark:text-zinc-600'}`}>
+                    {faturaAtual > 0 ? formatarMoeda(faturaAtual) : '—'}
+                  </span>
+                  {faturaAtual > 0 && (
+                    <ChevronDown size={14} className={`text-zinc-400 shrink-0 transition-transform ${estaAberto ? 'rotate-180' : ''}`} />
+                  )}
+                </div>
+                {somaTipos(tc) > 0 && <div className="mt-3"><BarraTipos valores={tc} altura="h-[3px]" /></div>}
+              </button>
+              {estaAberto && (
+                <div className="px-4 pb-3 -mt-1 space-y-1.5 animate-fade-in">
+                  {TIPOS.map(({ id, label, cor }) => (
+                    <div key={id} className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 text-zinc-500 dark:text-[#888]">
+                        <span className="w-2 h-2 rounded-sm" style={{ background: cor }} />{label}
+                      </span>
+                      <span className="tabular-nums font-medium text-zinc-800 dark:text-white">
+                        {tc[id] > 0 ? formatarMoeda(tc[id]) : '—'}
+                      </span>
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => onAbrirCartao(c)}
+                    className="flex w-fit items-center gap-0.5 ml-auto pt-1 text-xs font-medium text-primary"
+                  >
+                    Ver fatura completa <ChevronRight size={13} />
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}

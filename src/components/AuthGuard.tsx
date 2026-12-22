@@ -15,7 +15,10 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     supabase.auth.getSession().then(async ({ data }) => {
       // Senha certa sem o código da verificação em duas etapas não entra: o banco
       // recusaria os dados de qualquer jeito (schema.sql), e a tela ficaria vazia.
-      if (!data.session || await precisaSegundaEtapa()) router.replace('/login');
+      const sair = !data.session || await precisaSegundaEtapa();
+      // A abertura animada (Intro.tsx) cobre esta espera e some agora.
+      window.fimIntro?.();
+      if (sair) router.replace('/login');
       else setVerificando(false);
     });
 

@@ -442,7 +442,8 @@ export default function PaymentCalendar() {
     setVinculando(null);
     setToggling(`${conta.id}-${mes}`);
     const pg = pagamentos[conta.id]?.[mes];
-    const soma = lancamentos.reduce((s, l) => s + Math.abs(l.valor), 0);
+    // Em centavos: somar float acumula resto (0,1 + 0,2) e o resto ia gravado.
+    const soma = lancamentos.reduce((s, l) => s + Math.round(Math.abs(l.valor) * 100), 0) / 100;
     const campos = {
       pago: true,
       pago_em: new Date().toISOString(),

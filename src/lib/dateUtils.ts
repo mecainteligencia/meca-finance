@@ -6,6 +6,13 @@ import { valoresOcultos, MASCARA } from './valores-ocultos';
  * à frente de UTC a meia-noite local cai no dia anterior. */
 export const isoData = (d: Date) => format(d, 'yyyy-MM-dd');
 
+/** Soma n meses a uma data ISO. O date-fns trava no fim do mês: 31/jan + 1 = 28/fev
+ * (somar no construtor do Date transbordava para 03/mar e pulava fevereiro). */
+export function addMonthsISO(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return isoData(addMonths(new Date(y, m - 1, d), n));
+}
+
 export function calcularDataFatura(dataTransacao: Date, diaFechamento: number): Date {
   const dia = getDate(dataTransacao);
   if (dia <= diaFechamento) {
@@ -98,9 +105,11 @@ export function dataPlausivel(v: unknown, diasAntes = 400, diasDepois = 31): v i
   return dias >= -diasAntes && dias <= diasDepois;
 }
 
+/** Mês de hoje no fuso de São Paulo, como hojeISO: com o relógio do aparelho, uma
+ * viagem ou um fuso errado abria o Painel no mês trocado perto da meia-noite. */
 export function mesAtual(): { ano: number; mes: number } {
-  const hoje = new Date();
-  return { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1 };
+  const [ano, mes] = hojeISO().split('-').map(Number);
+  return { ano, mes };
 }
 
 /** O trecho de contas_agendadas que define a janela de um parcelamento. */

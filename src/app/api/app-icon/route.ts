@@ -7,6 +7,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 // congela a resposta (foto ou fallback) para sempre, ignorando trocas de logo.
 export const dynamic = 'force-dynamic';
 
+/** PNG, JPEG ou WebP pelos bytes iniciais; qualquer outra coisa cai no ícone padrão. */
+function tipoImagem(b: Buffer): string | null {
+  if (b.subarray(0, 4).toString('hex') === '89504e47') return 'image/png';
+  if (b.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg';
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
 /**
  * Serve o logo customizado (favicon + ícone de instalação do PWA) a partir do
  * base64 salvo em configuracoes.icone_app_base64. Sem logo customizado, cai
@@ -20,12 +28,16 @@ export async function GET() {
     .eq('chave', 'icone_app_base64')
     .maybeSingle();
 
-  const match = data?.valor?.match(/^data:([^;]+);base64,(.+)$/);
-  if (match) {
-    const [, mimeType, base64] = match;
-    return new NextResponse(Buffer.from(base64, 'base64'), {
+  // O tipo sai dos bytes, nunca do prefixo gravado: um "data:text/html" ou um SVG
+  // com script seria servido como página no domínio do app, sem login.
+  const base64 = data?.valor?.match(/^data:[^;]+;base64,(.+)$/)?.[1];
+  const bytes = base64 ? Buffer.from(base64, 'base64') : null;
+  const tipo = bytes && tipoImagem(bytes);
+  if (bytes && tipo) {
+    return new NextResponse(bytes, {
       headers: {
-        'Content-Type': mimeType,
+        'Content-Type': tipo,
+        'Content-Security-Policy': "default-src 'none'",
         'Cache-Control': 'public, max-age=300',
       },
     });

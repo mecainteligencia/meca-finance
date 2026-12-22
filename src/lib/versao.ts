@@ -5,7 +5,7 @@
  * schema.sql que o código passe a usar, e grave o mesmo número no fim do
  * schema.sql (chave `schema_versao`): é o que faz aparecer "rode o schema.sql".
  */
-export const SCHEMA_VERSAO = 8;
+export const SCHEMA_VERSAO = 10;
 
 /** Versão deste código, lida do package.json no build (next.config.mjs). */
 export const VERSAO_APP = process.env.NEXT_PUBLIC_VERSAO ?? '0.0.0';
