@@ -15,6 +15,10 @@ export async function GET(req: NextRequest) {
 
   const { data } = await res.json();
   // O Google devolve "models/gemini-..."; o chat aceita sem o prefixo.
-  const modelos = ((data ?? []) as { id: string }[]).map((m) => m.id.replace(/^models\//, '')).sort();
+  // Tira o que não conversa por texto (voz, geração de imagem/vídeo, embeddings, agentes).
+  const modelos = ((data ?? []) as { id: string }[])
+    .map((m) => m.id.replace(/^models\//, ''))
+    .filter((id) => !/tts|audio|image|embed|computer-use|research|antigravity|aqa|live|veo|imagen|lyria|robotics/i.test(id))
+    .sort();
   return NextResponse.json({ modelos });
 }

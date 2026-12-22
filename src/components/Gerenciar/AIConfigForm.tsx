@@ -284,14 +284,7 @@ export default function AIConfigForm() {
           className="input font-mono text-sm"
           value={model}
           onChange={e => setModel(e.target.value)}
-          list="modelos-texto"
         />
-        <datalist id="modelos-texto">
-          {presetAtivo?.modelos.map(m => (
-            <option key={m.id} value={m.id}>{m.label}</option>
-          ))}
-          {modelosLiberados.map(id => <option key={'p-' + id} value={id} />)}
-        </datalist>
         {presetAtivo && presetAtivo.modelos.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-2">
             {presetAtivo.modelos.map(m => (
@@ -311,8 +304,14 @@ export default function AIConfigForm() {
             ))}
           </div>
         )}
+        {modelosLiberados.length > 0 && (
+          <select className="input text-sm mt-2" value="" onChange={e => e.target.value && setModel(e.target.value)}>
+            <option value="">Outros modelos do provedor ({modelosLiberados.length})…</option>
+            {modelosLiberados.map(id => <option key={id} value={id}>{id}</option>)}
+          </select>
+        )}
         <p className="text-xs text-zinc-400 mt-2">
-          Chat, sugestões de categoria e classificação. Pode ser um modelo só de texto. Ao clicar no campo, aparecem os modelos que o provedor libera para a sua chave salva.
+          Chat, sugestões de categoria e classificação. Pode ser um modelo só de texto.
         </p>
       </div>
 
@@ -324,14 +323,7 @@ export default function AIConfigForm() {
           className="input font-mono text-sm"
           value={modelVisao}
           onChange={e => setModelVisao(e.target.value)}
-          list="modelos-visao"
         />
-        <datalist id="modelos-visao">
-          {presetAtivo?.modelosVisao.map(m => (
-            <option key={m.id} value={m.id}>{m.label}</option>
-          ))}
-          {modelosLiberados.map(id => <option key={'p-' + id} value={id} />)}
-        </datalist>
         {presetAtivo && presetAtivo.modelosVisao.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-2">
             {presetAtivo.modelosVisao.map(m => (
@@ -350,6 +342,12 @@ export default function AIConfigForm() {
               </button>
             ))}
           </div>
+        )}
+        {modelosLiberados.length > 0 && (
+          <select className="input text-sm mt-2" value="" onChange={e => e.target.value && setModelVisao(e.target.value)}>
+            <option value="">Outros modelos do provedor ({modelosLiberados.length})…</option>
+            {modelosLiberados.map(id => <option key={id} value={id}>{id}</option>)}
+          </select>
         )}
         <p className="text-xs text-zinc-400 mt-2">
           Leitura de comprovantes, cupons e extratos por foto. <strong>Precisa ser um modelo multimodal (que enxerga imagens)</strong>, senão o envio de fotos falha.
