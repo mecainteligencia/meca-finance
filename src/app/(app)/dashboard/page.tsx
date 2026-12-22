@@ -335,10 +335,13 @@ export default function DashboardPage() {
 
         {/* ── Mobile: cards empilhados ──────────────────────────────────────── */}
         {telaGrande === false && (<>
-        <div className="lg:hidden flex flex-col gap-4">
-          <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} />
-          <SaldoContas />
-        </div>
+        {/* Vindo do aviso "Classificar", a lista é a tela: os cards a empurravam para fora da vista. */}
+        {!pendentes && (
+          <div className="lg:hidden flex flex-col gap-4">
+            <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} />
+            <SaldoContas />
+          </div>
+        )}
 
         {/* Mobile: lista de transações recentes */}
         <div className="lg:hidden space-y-3">
