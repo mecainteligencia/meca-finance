@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
+import { erroIA404 } from '@/lib/erro-ia';
 import { ehTransferenciaInterna } from '@/lib/contasInternas';
 import { getTermosTransferencia } from '@/lib/termos-transferencia';
 import { extrairJson } from '@/lib/extrair-json';
@@ -93,7 +94,7 @@ Regras:
       } else if (response.status === 403) {
         mensagem = 'Sem permissão para usar este modelo (403). Verifique se sua chave de API tem acesso ao modelo configurado.';
       } else if (response.status === 404) {
-        mensagem = 'Modelo de IA não encontrado (404). O modelo pode estar desatualizado ou fora de uso — atualize o modelo nas Configurações.';
+        mensagem = erroIA404(MODEL_VISAO, errBody);
       } else if (response.status === 429) {
         mensagem = 'Limite de requisições atingido (429). Aguarde alguns instantes e tente novamente.';
       } else {

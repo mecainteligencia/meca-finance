@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
+import { erroIA404 } from '@/lib/erro-ia';
 import type { NfceParseResult } from '@/types';
 import { extrairJson } from '@/lib/extrair-json';
 import { limparNota } from '@/lib/nota-fiscal';
@@ -89,6 +90,8 @@ Regras:
         mensagem = 'Requisição inválida (400) — o modelo configurado pode não suportar imagens. Verifique o modelo nas Configurações.';
       } else if (response.status === 401) {
         mensagem = 'Chave de API inválida ou expirada (401). Atualize a chave nas Configurações.';
+      } else if (response.status === 404) {
+        mensagem = erroIA404(modelVisao, errBody);
       } else if (response.status === 429) {
         mensagem = 'Limite de requisições atingido (429). Aguarde e tente novamente.';
       } else {

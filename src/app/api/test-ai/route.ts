@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
+import { erroIA404 } from '@/lib/erro-ia';
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
       if (response.status === 400) msg = `Erro 400 — modelo "${model}" pode não existir ou não suportar este formato. Verifique o nome do modelo.`;
       else if (response.status === 401) msg = 'Erro 401 — Chave de API inválida. Verifique se copiou a chave correta.';
       else if (response.status === 403) msg = 'Erro 403 — Sem permissão. A chave pode não ter acesso a este modelo.';
-      else if (response.status === 404) msg = `Erro 404 — ${errBody.match(/"message":\s*"([^"]+)"/)?.[1] ?? `endpoint ou modelo não encontrado. Verifique a Base URL "${baseUrl}" e o modelo "${model}".`}`;
+      else if (response.status === 404) msg = erroIA404(model, errBody);
       else if (response.status === 429) msg = 'Erro 429 — Limite de requisições atingido. Aguarde e tente novamente.';
       else msg = `Erro ${response.status}: ${errBody.slice(0, 200)}`;
 

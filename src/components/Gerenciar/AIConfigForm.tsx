@@ -359,8 +359,8 @@ export default function AIConfigForm() {
       {resultadoTeste && (
         <div className={`flex items-start gap-2 p-3 rounded-xl text-xs ${
           resultadoTeste.ok
-            ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-700'
-            : 'bg-rose-500/10 border border-rose-500/20 text-rose-700'
+            ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+            : 'bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300'
         }`}>
           {resultadoTeste.ok
             ? <Check size={14} className="mt-0.5 shrink-0" />

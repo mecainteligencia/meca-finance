@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
+import { erroIA404 } from '@/lib/erro-ia';
 import { extrairJson } from '@/lib/extrair-json';
 import { hojeISO, dataPlausivel } from '@/lib/dateUtils';
 
@@ -69,6 +70,7 @@ Regras:
       console.error('Erro API parse-extrato:', response.status, errBody);
       const mensagem = response.status === 400
         ? 'O modelo configurado pode não suportar leitura de imagens. Verifique o modelo nas Configurações.'
+        : response.status === 404 ? erroIA404(modeloUsado, errBody)
         : `Erro na IA (${response.status}). Verifique as Configurações ou tente novamente.`;
       return NextResponse.json({ error: mensagem }, { status: 502 });
     }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, buildAIHeaders } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
+import { erroIA404 } from '@/lib/erro-ia';
 import type { NfceParseResult } from '@/types';
 import { extrairJson } from '@/lib/extrair-json';
 import { limparNota } from '@/lib/nota-fiscal';
@@ -108,7 +109,7 @@ ${texto}`;
       try { errBody = await response.text(); } catch { /* ignore */ }
       console.error('Erro API IA parse-nfce:', response.status, errBody);
       return NextResponse.json(
-        { error: `Erro na IA (${response.status}). Verifique as Configurações ou tente novamente.` },
+        { error: response.status === 404 ? erroIA404(model, errBody) : `Erro na IA (${response.status}). Verifique as Configurações ou tente novamente.` },
         { status: 502 }
       );
     }
