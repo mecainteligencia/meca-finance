@@ -291,8 +291,8 @@ export default function DashboardPage() {
             <div className={`flex flex-col gap-4 w-[250px] transition-opacity duration-200 ${
               painelAberto ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}>
-              <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} compact />
               <SaldoContas />
+              <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} compact />
             </div>
           </div>
 
@@ -338,8 +338,8 @@ export default function DashboardPage() {
         {/* Vindo do aviso "Classificar", a lista é a tela: os cards a empurravam para fora da vista. */}
         {!pendentes && (
           <div className="lg:hidden flex flex-col gap-4">
-            <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} />
             <SaldoContas />
+            <SummaryCards resumo={resumo} resumoAnterior={resumoAnt} loading={loading} />
           </div>
         )}
 

@@ -51,7 +51,7 @@ export default function ObjetivosPage() {
     if (obj.error) setErro('Não foi possível carregar. Se o app acabou de ser atualizado, rode o schema.sql novo no Supabase.');
     setObjetivos((obj.data ?? []) as Objetivo[]);
     setContas(cts.data ?? []);
-    setSaldos(Object.fromEntries(sds.map(s => [s.id, s.hoje])));
+    setSaldos(Object.fromEntries(sds.filter(s => s.saldoBancoEm).map(s => [s.id, s.hoje])));
     setCarregando(false);
   }
 

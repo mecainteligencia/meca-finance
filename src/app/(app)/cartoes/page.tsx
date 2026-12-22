@@ -5,7 +5,7 @@ import { CreditCard, LayoutGrid } from 'lucide-react';
 import InvoiceView from '@/components/Cartoes/InvoiceView';
 import CardsOverview from '@/components/Cartoes/CardsOverview';
 import CardProjection from '@/components/Cartoes/CardProjection';
-import { supabase } from '@/lib/supabase';
+import { supabase, buscarTudo } from '@/lib/supabase';
 import type { MetodoPagamento } from '@/types';
 
 export default function CartoesPage() {
@@ -15,17 +15,31 @@ export default function CartoesPage() {
   const [aba, setAba] = useState<'geral' | 'detalhe'>('geral');
 
   useEffect(() => {
-    supabase
-      .from('metodos_pagamento')
-      .select('*')
-      .eq('tipo', 'cartao_credito')
-      .order('nome')
-      .then(({ data }) => {
-        const lista = (data ?? []) as MetodoPagamento[];
-        setCartoes(lista);
-        if (lista.length > 0) setCartaoAtivo(lista[0]);
-        setLoading(false);
-      });
+    (async () => {
+      const { data } = await supabase
+        .from('metodos_pagamento')
+        .select('*')
+        .eq('tipo', 'cartao_credito')
+        .order('nome');
+      const lista = (data ?? []) as MetodoPagamento[];
+      // Quem tem mais gasto nas faturas a partir deste mês vem primeiro; sem gasto, por último.
+      const h = new Date();
+      const inicio = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-01`;
+      const { data: tx } = await buscarTudo<{ metodo_pagamento_id: string; valor: number }>((de, ate) => supabase
+        .from('transacoes')
+        .select('metodo_pagamento_id, valor')
+        .in('metodo_pagamento_id', lista.map(c => c.id))
+        .lt('valor', 0)
+        .gte('data_fatura', inicio)
+        .order('id')
+        .range(de, ate));
+      const gasto: Record<string, number> = {};
+      for (const t of tx ?? []) gasto[t.metodo_pagamento_id] = (gasto[t.metodo_pagamento_id] ?? 0) - Number(t.valor);
+      lista.sort((a, b) => (gasto[b.id] ?? 0) - (gasto[a.id] ?? 0));
+      setCartoes(lista);
+      if (lista.length > 0) setCartaoAtivo(lista[0]);
+      setLoading(false);
+    })();
   }, []);
 
   return (

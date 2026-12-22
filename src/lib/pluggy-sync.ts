@@ -1,7 +1,7 @@
 import { supabaseAdmin } from './supabase-admin';
 import { getAIConfig, buildAIHeaders } from './config';
 import { detectarParcela, normalizarTexto } from './csvImport';
-import { hojeISO } from './dateUtils';
+import { dataFaturaDe, hojeISO } from './dateUtils';
 import { extrairJson } from './extrair-json';
 import {
   PluggyApiError,
@@ -180,6 +180,33 @@ async function sugerirCategoriasPorIA(
  * Sincroniza um ou todos os itens ativos da Pluggy com o Supabase.
  * Idempotente: pode ser chamado por clique manual, cron diário ou webhook.
  */
+/**
+ * O pagamento que entra no cartão quita a última fatura fechada antes dele: marca essa
+ * fatura como paga em Contas a Pagar (conta "fatura_cartao" do cartão). Não mexe em
+ * fatura já marcada; sem conta da fatura cadastrada, não faz nada.
+ */
+async function marcarFaturaPaga(
+  metodo: { id: string; tipo: string; dia_fechamento: number | null },
+  dataPagamento: string,
+  valor: number,
+) {
+  const { data: conta } = await supabaseAdmin.from('contas_agendadas').select('id')
+    .eq('tipo', 'fatura_cartao').eq('ativo', true).eq('metodo_pagamento_id', metodo.id)
+    .limit(1).maybeSingle();
+  if (!conta) return;
+  // data_fatura é o mês do vencimento; o mês anterior ao da fatura em que o pagamento
+  // cairia é a fatura que acabou de fechar. Sem dia de fechamento, o mês do pagamento.
+  const [a, m] = dataFaturaDe(dataPagamento, metodo).split('-').map(Number);
+  const [ano, mes] = !metodo.dia_fechamento ? [a, m] : m === 1 ? [a - 1, 12] : [a, m - 1];
+  const { data: pg } = await supabaseAdmin.from('pagamentos_mensais').select('id, pago')
+    .eq('conta_id', conta.id).eq('ano', ano).eq('mes', mes).maybeSingle();
+  if (pg?.pago) return;
+  const campos = { pago: true, pago_em: `${dataPagamento}T12:00:00-03:00`, valor_pago: valor };
+  await (pg
+    ? supabaseAdmin.from('pagamentos_mensais').update(campos).eq('id', pg.id)
+    : supabaseAdmin.from('pagamentos_mensais').insert({ conta_id: conta.id, ano, mes, ...campos }));
+}
+
 export async function sincronizarPluggy(opcoes?: {
   pluggyItemId?: string;
   itemRowId?: string;
@@ -473,7 +500,11 @@ export async function sincronizarPluggy(opcoes?: {
               continue;
             }
 
-            if (ehNaoContaPluggy(tx, conta.pluggy_type, termosTransferencia)) {
+            const naoConta = ehNaoContaPluggy(tx, conta.pluggy_type, termosTransferencia);
+            if (naoConta) {
+              if (naoConta === 'fatura' && conta.pluggy_type === 'CREDIT' && valor > 0) {
+                await marcarFaturaPaga(metodo, dataBanco, valor);
+              }
               rConta.ignoradas++;
               continue;
             }

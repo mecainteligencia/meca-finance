@@ -145,7 +145,7 @@ LISTAS DISPONÍVEIS (use exatamente esses nomes):
 
 MÊS ATUAL — ${nomeMes}/${contexto.ano}:
 - Total de gastos: R$ ${totalGastos.toFixed(2)} (fixos R$ ${contexto.resumo.totalFixos.toFixed(2)}, variáveis R$ ${contexto.resumo.totalVariaveis.toFixed(2)}, faturas R$ ${contexto.resumo.totalFaturasCartao.toFixed(2)})
-- Saldo à vista: R$ ${contexto.resumo.saldoAVista.toFixed(2)}
+- Receitas − despesas à vista do mês (não é saldo de conta): R$ ${contexto.resumo.saldoAVista.toFixed(2)}
 GASTOS POR CATEGORIA (mês atual):
 ${categoriasGasto.slice(0, 10).join('\n') || 'Nenhum gasto registrado'}
 ${blocoHistorico}
