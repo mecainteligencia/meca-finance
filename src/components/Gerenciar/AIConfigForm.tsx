@@ -87,9 +87,16 @@ export default function AIConfigForm() {
   const [salvo, setSalvo] = useState(false);
   const [testando, setTestando] = useState(false);
   const [resultadoTeste, setResultadoTeste] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [modelosLiberados, setModelosLiberados] = useState<string[]>([]);
+
+  /** Lista que o provedor libera para a chave salva; vira sugestão nos campos de modelo. */
+  function carregarModelos() {
+    apiFetch('/api/ai-models').then(r => r.ok ? r.json() : null).then(d => setModelosLiberados(d?.modelos ?? []));
+  }
 
   useEffect(() => {
     apiFetch('/api/config/segredos').then(r => r.ok ? r.json() : null).then(d => setTemChave(!!d?.temChaveIA));
+    carregarModelos();
     supabase
       .from('configuracoes')
       .select('chave, valor')
@@ -143,6 +150,7 @@ export default function AIConfigForm() {
     ));
     setSalvando(false);
     if (erro) return;
+    carregarModelos();
     setSalvo(true);
     setTimeout(() => setSalvo(false), 2500);
   }
@@ -282,6 +290,7 @@ export default function AIConfigForm() {
           {presetAtivo?.modelos.map(m => (
             <option key={m.id} value={m.id}>{m.label}</option>
           ))}
+          {modelosLiberados.map(id => <option key={'p-' + id} value={id} />)}
         </datalist>
         {presetAtivo && presetAtivo.modelos.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-2">
@@ -303,7 +312,7 @@ export default function AIConfigForm() {
           </div>
         )}
         <p className="text-xs text-zinc-400 mt-2">
-          Chat, sugestões de categoria e classificação. Pode ser um modelo só de texto.
+          Chat, sugestões de categoria e classificação. Pode ser um modelo só de texto. Ao clicar no campo, aparecem os modelos que o provedor libera para a sua chave salva.
         </p>
       </div>
 
@@ -321,6 +330,7 @@ export default function AIConfigForm() {
           {presetAtivo?.modelosVisao.map(m => (
             <option key={m.id} value={m.id}>{m.label}</option>
           ))}
+          {modelosLiberados.map(id => <option key={'p-' + id} value={id} />)}
         </datalist>
         {presetAtivo && presetAtivo.modelosVisao.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-2">
