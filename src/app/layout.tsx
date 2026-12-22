@@ -7,6 +7,7 @@ import { RaizValores } from '@/components/ValoresOcultos';
 import { getGeneralConfig } from '@/lib/config';
 import { SCRIPT_TEMA } from '@/lib/tema';
 import { Intro, SCRIPT_INTRO } from '@/components/Intro';
+import { TELAS_IPHONE } from '@/lib/telas-iphone';
 
 /** Fundo do tema escuro padrão (o mesmo do `body` em globals.css e do splash no manifest). */
 const FUNDO = '#131316';
@@ -25,6 +26,12 @@ export async function generateMetadata(): Promise<Metadata> {
       capable: true,
       statusBarStyle: 'black-translucent',
       title: 'Financeiro',
+      // Sem tela de abertura, o iPhone mostra branco enquanto recarrega o app que
+      // ficou um tempo fechado (o sistema o tira da memória).
+      startupImage: TELAS_IPHONE.map(([w, h, d]) => ({
+        url: `/api/tela-abertura?w=${w * d}&h=${h * d}`,
+        media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${d}) and (orientation: portrait)`,
+      })),
     },
     icons: {
       apple: icone,
