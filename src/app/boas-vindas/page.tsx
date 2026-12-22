@@ -43,7 +43,7 @@ const PASSOS = [
   },
   {
     titulo: 'Categorias',
-    texto: 'Para onde vai o dinheiro: mercado, moradia, transporte. Sem elas, o extrato importado fica sem classificação. Se quiser, já defina quanto pode gastar em cada uma por mês.',
+    texto: 'Para onde vai o dinheiro. As mais comuns já estão criadas: renomeie, apague ou crie as que faltam na sua casa (pet, filhos, trabalho). Se quiser, já defina quanto pode gastar em cada uma por mês.',
     Tela: CategoriasManager,
     exige: async () => await existe('categorias') ? null : 'Deixe pelo menos uma categoria para seguir.',
   },

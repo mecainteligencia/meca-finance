@@ -14,9 +14,9 @@
 --   2. Crie seu usuário em Authentication > Users > Add user (o app usa
 --      login por email/senha, sem tela de cadastro — é intencional para
 --      um app de uso familiar, não público).
---   3. Rode o app e cadastre suas próprias categorias e métodos de
---      pagamento pela tela de Configurações — este script cria só a
---      estrutura, sem dados de exemplo.
+--   3. Rode o app e cadastre suas contas e cartões pela tela de
+--      Configurações. As categorias já vêm com as comuns a toda casa
+--      (ver SEED abaixo); edite, apague ou crie outras na mesma tela.
 --
 -- gen_random_uuid() já vem habilitado por padrão em todo projeto Supabase
 -- (extensão pgcrypto pré-instalada). Se estiver rodando em outro Postgres
@@ -559,6 +559,34 @@ insert into configuracoes (chave, valor) values
   ('cron_secret', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
 on conflict (chave) do nothing;
 
+-- Categorias comuns a toda casa, para o primeiro extrato já ter onde cair.
+-- Uma vez só (a marca categorias_iniciais): este arquivo roda a cada deploy, e uma
+-- categoria apagada não pode voltar. Banco que já tem categorias só ganha a marca.
+do $$
+begin
+  if not exists (select 1 from configuracoes where chave = 'categorias_iniciais') then
+    if not exists (select 1 from categorias) then
+      insert into categorias (nome, tipo_custo, prioridade, icone) values
+        ('Aluguel',                 'fixo',     'essencial',  '🏠'),
+        ('Condomínio',              'fixo',     'essencial',  '🏢'),
+        ('Energia',                 'fixo',     'essencial',  '💡'),
+        ('Água',                    'fixo',     'essencial',  '💧'),
+        ('Internet',                'fixo',     'essencial',  '📶'),
+        ('Mercado',                 'variavel', 'essencial',  '🛒'),
+        ('Transporte',              'variavel', 'essencial',  '🚗'),
+        ('Saúde',                   'variavel', 'essencial',  '💊'),
+        ('Educação',                'fixo',     'importante', '📚'),
+        ('Vestuário',               'variavel', 'importante', '👕'),
+        ('Cuidados pessoais',       'variavel', 'importante', '💅'),
+        ('Assinaturas',             'fixo',     'superfluo',  '📱'),
+        ('Restaurantes e delivery', 'variavel', 'superfluo',  '🍽️'),
+        ('Lazer',                   'variavel', 'superfluo',  '🎬'),
+        ('Outros',                  'variavel', 'importante', '📦');
+    end if;
+    insert into configuracoes (chave, valor) values ('categorias_iniciais', 'sim');
+  end if;
+end $$;
+
 -- ============================================================
 -- AGENDAMENTO DOS LEMBRETES
 --
@@ -674,34 +702,6 @@ insert into configuracoes (chave, valor)
 select 'instalacao_aberta_em', now()::text
 where not exists (select 1 from auth.users)
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();
-
--- Categorias comuns a toda casa, para o primeiro extrato já ter onde cair.
--- Uma vez só (a marca categorias_iniciais): este arquivo roda a cada deploy, e uma
--- categoria apagada não pode voltar. Banco que já tem categorias só ganha a marca.
-do $$
-begin
-  if not exists (select 1 from configuracoes where chave = 'categorias_iniciais') then
-    if not exists (select 1 from categorias) then
-      insert into categorias (nome, tipo_custo, prioridade, icone) values
-        ('Aluguel',                 'fixo',     'essencial',  '🏠'),
-        ('Condomínio',              'fixo',     'essencial',  '🏢'),
-        ('Energia',                 'fixo',     'essencial',  '💡'),
-        ('Água',                    'fixo',     'essencial',  '💧'),
-        ('Internet',                'fixo',     'essencial',  '📶'),
-        ('Mercado',                 'variavel', 'essencial',  '🛒'),
-        ('Transporte',              'variavel', 'essencial',  '🚗'),
-        ('Saúde',                   'variavel', 'essencial',  '💊'),
-        ('Educação',                'fixo',     'importante', '📚'),
-        ('Vestuário',               'variavel', 'importante', '👕'),
-        ('Cuidados pessoais',       'variavel', 'importante', '💅'),
-        ('Assinaturas',             'fixo',     'superfluo',  '📱'),
-        ('Restaurantes e delivery', 'variavel', 'superfluo',  '🍽️'),
-        ('Lazer',                   'variavel', 'superfluo',  '🎬'),
-        ('Outros',                  'variavel', 'importante', '📦');
-    end if;
-    insert into configuracoes (chave, valor) values ('categorias_iniciais', 'sim');
-  end if;
-end $$;
 
 -- ============================================================
 -- VERSÃO DO BANCO — sempre a última instrução do arquivo.
