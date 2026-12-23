@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldOff, Loader2, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import PessoasComAcesso from './PessoasComAcesso';
+import RecuperacaoPorEmail from './RecuperacaoPorEmail';
 
 interface Inscricao { id: string; qr: string; segredo: string }
 
@@ -151,6 +152,8 @@ export default function Seguranca() {
           <AlertTriangle size={15} className="mt-0.5 shrink-0" /> {erro}
         </p>
       )}
+
+      <RecuperacaoPorEmail />
 
       <PessoasComAcesso />
     </div>

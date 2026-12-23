@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import CodigoDuasEtapas, { precisaSegundaEtapa } from './CodigoDuasEtapas';
 import EntrarComCodigo from './EntrarComCodigo';
 import EsqueciSenha from './EsqueciSenha';
+import { enderecoDoApp } from '@/components/Configuracoes/RecuperacaoPorEmail';
 
 /** Para onde ir depois de entrar: o ?voltar= (ex.: a autorização de um conector), só se for deste site. */
 function destino(): string {
@@ -16,13 +17,14 @@ function destino(): string {
 }
 
 /**
- * porEmail: "Entrar com código" e "Esqueci minha senha" dependem do Supabase
- * mandar e-mail com o endereço do app, o que a instalação pelo botão da Vercel
- * não configura. Desligados, "Esqueci minha senha" ensina o caminho sem e-mail
- * (EsqueciSenha): outra pessoa troca em Configurações > Segurança, ou o login é refeito. Quem configurou o e-mail no Supabase liga com a chave
- * login_por_email = 'true' em configuracoes (README).
+ * O link de "Esqueci minha senha" só abre o app se o Site URL do Supabase tiver o
+ * endereço dele, o que a instalação pelo botão da Vercel não faz. A pessoa cola o
+ * endereço uma vez (RecuperacaoPorEmail), o que liga recuperaPorEmail.
+ * porEmail ("Entrar com código") exige também o modelo do e-mail com o código
+ * (README, chave login_por_email) e liga a recuperação junto.
+ * Sem e-mail, ou se ele não chegar, EsqueciSenha ensina o caminho sem e-mail.
  */
-export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) {
+export default function LoginForm({ porEmail = false, recuperaPorEmail = false }: { porEmail?: boolean; recuperaPorEmail?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -32,6 +34,7 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
   const [linkEnviado, setLinkEnviado] = useState(false);
   const [etapaCodigo, setEtapaCodigo] = useState(false);
   const [porCodigo, setPorCodigo] = useState(false);
+  const [semEmail, setSemEmail] = useState(false);
 
   // Quem já passou pela senha mas não pelo código volta para cá (o AuthGuard
   // redireciona): pula direto para o código em vez de pedir a senha de novo.
@@ -46,7 +49,7 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
     setErro('');
     setCarregando(true);
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/redefinir-senha`,
+      redirectTo: `${enderecoDoApp()}/redefinir-senha`,
     });
     setCarregando(false);
     // Rate limit e erro de configuração aparecem; "e-mail não cadastrado" o Supabase
@@ -60,7 +63,9 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
     setLinkEnviado(true);
   }
 
-  if (recuperando && !porEmail) return <EsqueciSenha onVoltar={() => setRecuperando(false)} />;
+  if (recuperando && (semEmail || !(porEmail || recuperaPorEmail))) {
+    return <EsqueciSenha onVoltar={() => { setRecuperando(false); setSemEmail(false); setLinkEnviado(false); }} />;
+  }
 
   if (recuperando) {
     return (
@@ -97,6 +102,11 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
               Enviar link
             </button>
           </form>
+        )}
+        {linkEnviado && (
+          <button type="button" onClick={() => setSemEmail(true)} className="w-full mt-4 text-sm underline text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white">
+            O e-mail não chegou?
+          </button>
         )}
         <button
           type="button"
@@ -195,15 +205,15 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
           Entrar
         </button>
       </form>
-      {porEmail ? (
-        <>
-      <button
-        type="button"
-        onClick={() => { setPorCodigo(true); setErro(''); }}
-        className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
-      >
-        Entrar com código por e-mail
-      </button>
+      {porEmail && (
+        <button
+          type="button"
+          onClick={() => { setPorCodigo(true); setErro(''); }}
+          className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
+        >
+          Entrar com código por e-mail
+        </button>
+      )}
       <button
         type="button"
         onClick={() => { setRecuperando(true); setErro(''); }}
@@ -211,16 +221,6 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
       >
         Esqueci minha senha
       </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setRecuperando(true)}
-          className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
-        >
-          Esqueci minha senha
-        </button>
-      )}
     </div>
   );
 }

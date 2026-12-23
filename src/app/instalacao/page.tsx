@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { CheckCircle2, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import RecuperacaoPorEmail from '@/components/Configuracoes/RecuperacaoPorEmail';
 
 interface Item { item: string; ok: boolean; detalhe?: string }
 type Estado = { estado: 'feita' | 'aberta' | 'expirada'; minutos: number };
@@ -18,12 +20,10 @@ export default function Instalacao() {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  const [outra, setOutra] = useState(false);
-  const [email2, setEmail2] = useState('');
-  const [senha2, setSenha2] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [itens, setItens] = useState<Item[] | null>(null);
+  const [entrou, setEntrou] = useState(false);
 
   useEffect(() => {
     fetch('/api/instalacao').then(r => r.json()).then((e: Estado) => {
@@ -36,7 +36,8 @@ export default function Instalacao() {
     e.preventDefault();
     setErro('');
     setCarregando(true);
-    const pessoas = [{ email, senha }, ...(outra && email2 ? [{ email: email2, senha: senha2 }] : [])];
+    // Um login para toda a casa; os nomes de quem lança ficam dentro do app (guia de boas-vindas).
+    const pessoas = [{ email, senha }];
     try {
       const r = await fetch('/api/instalacao', {
         method: 'POST',
@@ -46,7 +47,11 @@ export default function Instalacao() {
       const d = await r.json();
       if (r.status === 410) setEstado({ estado: 'expirada', minutos: 0 });
       else if (!r.ok) setErro(d.error ?? 'Não deu certo. Tente de novo.');
-      else setItens(d.itens);
+      else {
+        // Já entra com o login criado: o passo da recuperação de senha grava a escolha como usuário logado.
+        if (d.itens[0]?.ok) setEntrou(!(await supabase.auth.signInWithPassword({ email, password: senha })).error);
+        setItens(d.itens);
+      }
     } catch {
       setErro('Sem conexão com o app. Confira a internet e tente de novo.');
     }
@@ -73,14 +78,16 @@ export default function Instalacao() {
             </li>
           ))}
         </ul>
-        {criouDono ? (
+        {criouDono && entrou ? (
           <>
-            <p className={texto}>
-              Pronto. Guarde a senha num lugar seguro: o app não manda e-mail de recuperação.
-              Para dar acesso a mais alguém ou trocar uma senha depois: <strong>Configurações &gt; Segurança</strong>.
-            </p>
-            <a href="/login" className="btn-primary w-full flex items-center justify-center py-3">Ir para o login</a>
+            <p className={texto}>Pronto. Falta só um passo, para não ficar sem acesso se um dia esquecer a senha:</p>
+            <RecuperacaoPorEmail onPronto={() => window.location.replace('/dashboard')} />
+            <a href="/dashboard" className="block text-center text-sm underline text-zinc-500 dark:text-[#999] hover:text-zinc-900 dark:hover:text-white">
+              Fazer depois (fica em Configurações &gt; Segurança)
+            </a>
           </>
+        ) : criouDono ? (
+          <a href="/login" className="btn-primary w-full flex items-center justify-center py-3">Ir para o login</a>
         ) : (
           <button type="button" onClick={() => setItens(null)} className="btn-primary w-full py-3">Tentar de novo</button>
         )}
@@ -107,7 +114,7 @@ export default function Instalacao() {
           </p>
           <p className="mt-1">
             Por segurança, esta tela só funciona até 1 hora depois da instalação. Faltam <strong>{estado.minutos} minutos</strong>.
-            Leva 1 minuto: crie o seu e-mail e senha de acesso ao app.
+            Leva 1 minuto: crie o e-mail e a senha de acesso ao app.
           </p>
           <details className="mt-2">
             <summary className="cursor-pointer underline">E se o prazo passar?</summary>
@@ -116,32 +123,25 @@ export default function Instalacao() {
         </div>
 
         <div>
-          <label className="label">Seu e-mail</label>
+          <label className="label">E-mail da sua conta do GitHub</label>
           <input type="email" className="input" placeholder="seu@email.com" value={email}
             onChange={e => setEmail(e.target.value)} required autoComplete="email" />
+          <p className="text-xs text-zinc-500 dark:text-[#888] mt-1.5">
+            Use o mesmo e-mail com que você criou a conta no GitHub: é nele que chega o link se um dia esquecer a senha.
+          </p>
         </div>
         <div>
           <label className="label">Crie uma senha para entrar no app</label>
           <input type="password" className="input" placeholder="Pelo menos 8 caracteres" value={senha}
             onChange={e => setSenha(e.target.value)} required minLength={8} autoComplete="new-password" />
           <p className="text-xs text-zinc-500 dark:text-[#888] mt-1.5">
-            É a senha do app, não a do Gmail nem a da Vercel. Anote num lugar seguro.
+            É a senha do app, não a do Gmail nem a do GitHub. Deixe o navegador guardar.
           </p>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-[#DDD]">
-          <input type="checkbox" checked={outra} onChange={e => setOutra(e.target.checked)} />
-          Criar também o login de outra pessoa da família
-        </label>
-        {outra && (
-          <div className="space-y-4 pl-6">
-            <input type="email" className="input" placeholder="E-mail da outra pessoa" value={email2}
-              onChange={e => setEmail2(e.target.value)} required autoComplete="off" />
-            <input type="password" className="input" placeholder="Senha dela (8 caracteres ou mais)" value={senha2}
-              onChange={e => setSenha2(e.target.value)} required minLength={8} autoComplete="new-password" />
-            <p className="text-xs text-zinc-500 dark:text-[#888]">Dá para fazer isso depois também, em Configurações &gt; Segurança.</p>
-          </div>
-        )}
+        <p className={texto}>
+          Este é o acesso de toda a casa: todo mundo entra com o mesmo e-mail e senha. Os nomes de quem lança os gastos você coloca dentro do app.
+        </p>
 
         {erro && <p className="text-sm text-rose-600 bg-rose-400/10 border border-rose-400/20 rounded-xl px-3 py-2">{erro}</p>}
 
@@ -160,7 +160,7 @@ export default function Instalacao() {
           <img src="/logo-meca.svg" alt="Meca Finance" className="hidden dark:block h-12 mx-auto mb-5" />
           <img src="/logo-meca-claro.svg" alt="Meca Finance" className="dark:hidden h-12 mx-auto mb-5" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">Configuração inicial</h1>
-          <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1">O seu app está no ar. Falta só o seu acesso.</p>
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1">O seu app está no ar. Falta só o acesso da casa.</p>
         </div>
         {conteudo}
       </div>
