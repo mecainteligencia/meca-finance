@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import CodigoDuasEtapas, { precisaSegundaEtapa } from '@/components/Auth/CodigoDuasEtapas';
 
@@ -13,8 +14,9 @@ import CodigoDuasEtapas, { precisaSegundaEtapa } from '@/components/Auth/CodigoD
 export default function RedefinirSenhaPage() {
   const router = useRouter();
   const [estado, setEstado] = useState<'verificando' | 'codigo' | 'pronto' | 'invalido'>('verificando');
+  const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  const [confirmacao, setConfirmacao] = useState('');
+  const [mostrar, setMostrar] = useState(false);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -24,6 +26,7 @@ export default function RedefinirSenhaPage() {
     // quem tem só o e-mail não troca a senha sem o código do celular.
     supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session) return setEstado('invalido');
+      setEmail(data.session.user.email ?? '');
       setEstado(await precisaSegundaEtapa() ? 'codigo' : 'pronto');
     });
   }, []);
@@ -32,7 +35,6 @@ export default function RedefinirSenhaPage() {
     e.preventDefault();
     setErro('');
     if (senha.length < 8) return setErro('A senha precisa ter pelo menos 8 caracteres.');
-    if (senha !== confirmacao) return setErro('As duas senhas não são iguais.');
     setSalvando(true);
     const { error } = await supabase.auth.updateUser({ password: senha });
     setSalvando(false);
@@ -45,10 +47,18 @@ export default function RedefinirSenhaPage() {
     router.replace('/dashboard');
   }
 
+  const texto = 'text-sm text-zinc-600 dark:text-[#B8B8B8]';
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <div className="w-full max-w-sm animate-fade-in">
-        <h1 className="text-2xl font-bold text-zinc-900 dark:text-white text-center mb-8">Criar senha nova</h1>
+    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-transparent px-4 py-10">
+      <div className="w-full max-w-sm entrada">
+        <div className="mb-8 text-center">
+          <img src="/logo-meca.svg" alt="Meca Finance" className="hidden dark:block h-12 mx-auto mb-5" />
+          <img src="/logo-meca-claro.svg" alt="Meca Finance" className="dark:hidden h-12 mx-auto mb-5" />
+          <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">Criar senha nova</h1>
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1">Escolha a nova senha de acesso da casa.</p>
+        </div>
+
         <div className="card p-8">
           {estado === 'verificando' && (
             <div className="flex justify-center py-6">
@@ -59,8 +69,8 @@ export default function RedefinirSenhaPage() {
           {estado === 'codigo' && <CodigoDuasEtapas onVerificado={() => setEstado('pronto')} />}
 
           {estado === 'invalido' && (
-            <div className="space-y-4 text-sm text-zinc-600 dark:text-[#B8B8B8]">
-              <p>Este link é inválido ou já expirou. Os links valem por pouco tempo e só podem ser usados uma vez.</p>
+            <div className={`space-y-4 ${texto}`}>
+              <p>Este link já foi usado ou expirou. Os links valem por pouco tempo e só funcionam uma vez.</p>
               <Link href="/login" className="btn-primary w-full flex items-center justify-center py-3">
                 Pedir um link novo
               </Link>
@@ -69,34 +79,51 @@ export default function RedefinirSenhaPage() {
 
           {estado === 'pronto' && (
             <form onSubmit={salvar} className="space-y-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
+                  <KeyRound className="h-5 w-5 text-primary" />
+                </div>
+                <p className={texto}>
+                  Acesso de <strong className="text-zinc-900 dark:text-white">{email}</strong>
+                </p>
+              </div>
+
+              {/* Para o gerenciador de senhas do navegador saber de qual login é a senha nova. */}
+              <input type="email" value={email} autoComplete="username" readOnly hidden />
               <div>
                 <label className="label">Senha nova</label>
-                <input
-                  type="password"
-                  className="input"
-                  value={senha}
-                  onChange={e => setSenha(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                  autoFocus
-                />
+                <div className="relative">
+                  <input
+                    type={mostrar ? 'text' : 'password'}
+                    className="input pr-12"
+                    placeholder="Pelo menos 8 caracteres"
+                    value={senha}
+                    onChange={e => setSenha(e.target.value)}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMostrar(m => !m)}
+                    aria-label={mostrar ? 'Esconder a senha' : 'Mostrar a senha'}
+                    className="absolute inset-y-0 right-0 px-4 text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white"
+                  >
+                    {mostrar ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                <p className="text-xs text-zinc-500 dark:text-[#888] mt-1.5">
+                  Deixe o navegador guardar. Depois, avise quem mais usa o app.
+                </p>
               </div>
-              <div>
-                <label className="label">Repita a senha nova</label>
-                <input
-                  type="password"
-                  className="input"
-                  value={confirmacao}
-                  onChange={e => setConfirmacao(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                />
-              </div>
+
               {erro && (
                 <p className="text-sm text-rose-600 bg-rose-400/10 border border-rose-400/20 rounded-xl px-3 py-2">
                   {erro}
                 </p>
               )}
+
               <button type="submit" disabled={salvando} className="btn-primary w-full flex items-center justify-center gap-2 py-3">
                 {salvando && <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
                 Salvar e entrar
