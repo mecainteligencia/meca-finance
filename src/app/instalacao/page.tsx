@@ -81,8 +81,8 @@ export default function Instalacao() {
         {criouDono && entrou ? (
           <>
             <p className={texto}>Pronto. Falta só um passo, para não ficar sem acesso se um dia esquecer a senha:</p>
-            <RecuperacaoPorEmail onPronto={() => window.location.replace('/dashboard')} />
-            <a href="/dashboard" className="block text-center text-sm underline text-zinc-500 dark:text-[#999] hover:text-zinc-900 dark:hover:text-white">
+            <RecuperacaoPorEmail onPronto={() => window.location.replace('/boas-vindas')} />
+            <a href="/boas-vindas" className="block text-center text-sm underline text-zinc-500 dark:text-[#999] hover:text-zinc-900 dark:hover:text-white">
               Fazer depois (fica em Configurações &gt; Segurança)
             </a>
           </>

@@ -12,8 +12,9 @@ import AIConfigForm from '@/components/Gerenciar/AIConfigForm';
 import NotificacoesConfig from '@/components/Configuracoes/NotificacoesConfig';
 import { supabase } from '@/lib/supabase';
 
-// Guia da primeira abertura (PrimeiraAbertura leva para cá). Cada passo é a
-// mesma tela de Configurações, que já salva sozinha; todo passo pode ser pulado.
+// Guia da primeira abertura (PrimeiraAbertura leva para cá e traz de volta até
+// ele ser concluído). Cada passo é a mesma tela de Configurações; o guia não se
+// pula, mas cada passo pode seguir em branco com Próximo.
 const PASSOS = [
   {
     titulo: 'Quem usa o app',
@@ -76,7 +77,6 @@ export default function BoasVindasPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-[#888]">
               Boas-vindas · passo {passo + 1} de {total}
             </p>
-            {!final && <button type="button" onClick={() => concluir('/dashboard')} className={link}>Pular o guia</button>}
           </div>
 
           {/* Barra de progresso */}

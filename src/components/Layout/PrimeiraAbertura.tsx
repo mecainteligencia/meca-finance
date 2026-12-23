@@ -4,25 +4,22 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
-// Uma vez por carga do app: quem sair do guia sem concluir não é puxado de volta
-// quando o layout remonta ao voltar para as telas.
-let verificado = false;
+// Depois de concluído, não consulta de novo nesta carga do app.
+let concluido = false;
 
-/** Instalação nova (nenhuma conta cadastrada, guia nunca concluído): abre o guia de boas-vindas. */
+/** Enquanto o guia de boas-vindas não for concluído, qualquer tela do app leva de volta a ele. */
 export default function PrimeiraAbertura() {
   const router = useRouter();
 
   useEffect(() => {
-    if (verificado) return;
-    verificado = true;
-    Promise.all([
-      supabase.from('configuracoes').select('valor').eq('chave', 'boas_vindas_concluida').maybeSingle(),
-      supabase.from('metodos_pagamento').select('id', { count: 'exact', head: true }),
-    ]).then(([cfg, metodos]) => {
-      // Sem conseguir ler o banco não dá para afirmar que é a primeira vez.
-      if (cfg.error || metodos.error) return;
-      if (!cfg.data && metodos.count === 0) router.replace('/boas-vindas');
-    });
+    if (concluido) return;
+    supabase.from('configuracoes').select('valor').eq('chave', 'boas_vindas_concluida').maybeSingle()
+      .then(({ data, error }) => {
+        // Sem conseguir ler o banco não dá para afirmar que o guia ficou pela metade.
+        if (error) return;
+        if (data) concluido = true;
+        else router.replace('/boas-vindas');
+      });
   }, [router]);
 
   return null;
