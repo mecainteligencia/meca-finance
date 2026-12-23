@@ -562,7 +562,7 @@ export default function OpenFinanceConfig() {
               onChange={toggleSyncAuto}
               className="rounded border-zinc-300 dark:border-white/20 accent-primary"
             />
-            Sincronizar automaticamente 1x por dia (08h)
+            Sincronizar automaticamente 2x por dia (08h e 20h)
           </label>
 
           {(!perfilAtual.viaEnv || !perfilAtual.webhookViaEnv) && (
