@@ -94,7 +94,7 @@ export default function RecuperacaoPorEmail({ onPronto }: { onPronto?: () => voi
           </div>
         </li>
         <li>
-          Entre no Supabase pela Vercel: o botão abre a aba <strong>Storage</strong> do seu projeto. Lá, clique no banco e em <strong>Open in Supabase</strong>.
+          Entre no Supabase pela Vercel: o botão abre a aba <strong>Storage</strong> do seu projeto. Lá, clique no <strong>nome do banco</strong> (não em Browse data) e depois em <strong>Open in Supabase</strong>.
           <div className="mt-2">
             <a href={PAGINA_VERCEL} target="_blank" rel="noreferrer" className={botao}>
               <ExternalLink size={15} /> Abrir o banco na Vercel
