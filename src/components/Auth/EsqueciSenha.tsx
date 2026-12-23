@@ -11,13 +11,13 @@ export default function EsqueciSenha({ onVoltar }: { onVoltar: () => void }) {
   return (
     <div className="card p-8 space-y-5">
       <div>
-        <p className="font-semibold text-zinc-900 dark:text-white">Alguém da família também entra no app?</p>
+        <p className="font-semibold text-zinc-900 dark:text-white">1. Pedir a alguém que tem acesso para criar uma nova senha</p>
         <p className={`${texto} mt-1`}>
           Peça para essa pessoa abrir <strong>Configurações &gt; Segurança</strong> e tocar em <strong>Trocar senha</strong> no seu e-mail.
         </p>
       </div>
       <div>
-        <p className="font-semibold text-zinc-900 dark:text-white">Só você usa o app?</p>
+        <p className="font-semibold text-zinc-900 dark:text-white">2. Trocar a senha por conta própria</p>
         <ol className={`${texto} mt-1 list-decimal pl-5 space-y-1`}>
           <li>Na Vercel, abra o projeto, a aba <strong>Storage</strong>, clique no banco e em <strong>Open in Supabase</strong>.</li>
           <li>No menu da esquerda, abra <strong>Authentication</strong>.</li>
