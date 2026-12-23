@@ -8,6 +8,7 @@ import {
   subscribeDevice,
   garantirChavesPush,
   setDeviceAtivo,
+  enviarTeste,
   type EstadoPush,
 } from '@/lib/push';
 
@@ -20,6 +21,7 @@ export default function NotificacoesConfig() {
   const [calToken, setCalToken] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [appUrl, setAppUrl] = useState<string | null>(null);
+  const [teste, setTeste] = useState<'' | 'enviando' | 'enviado'>('');
 
   const carregar = useCallback(async () => {
     const [est, { data }] = await Promise.all([
@@ -55,6 +57,18 @@ export default function NotificacoesConfig() {
       setErro('Não foi possível ativar as notificações neste aparelho.');
     } finally {
       setOcupado(false);
+    }
+  }
+
+  async function testar() {
+    setErro('');
+    setTeste('enviando');
+    try {
+      await enviarTeste();
+      setTeste('enviado');
+    } catch {
+      setTeste('');
+      setErro('Não foi possível enviar a notificação de teste.');
     }
   }
 
@@ -163,6 +177,17 @@ export default function NotificacoesConfig() {
               className="h-5 w-5 accent-primary cursor-pointer"
             />
           </label>
+        )}
+
+        {estado === 'ativo' && (
+          <button
+            onClick={testar}
+            disabled={teste === 'enviando'}
+            className="mt-3 inline-flex items-center gap-2 text-sm text-zinc-500 underline hover:text-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:text-white"
+          >
+            {teste === 'enviando' && <Loader2 size={14} className="animate-spin" />}
+            {teste === 'enviado' ? 'Teste enviado. Chegou?' : 'Enviar notificação de teste'}
+          </button>
         )}
 
         {erro && (

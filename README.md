@@ -130,9 +130,9 @@ A regra é simples: **na Vercel vai só o que não dá para configurar dentro do
 
 ### As chaves de notificação
 
-Não precisa gerar nada à mão. Em **Configurações → Notificações**, o botão **Gerar chaves** cria tudo de uma vez e salva no seu banco.
+Não precisa gerar nada à mão. Em **Configurações → Notificações**, o botão **Ativar notificações neste aparelho** cria as chaves na primeira vez e salva no seu banco. Depois, **Enviar notificação de teste** confirma na hora que o aviso chega naquele aparelho.
 
-As chaves nascem dentro do seu navegador, pela mesma tecnologia de criptografia que ele usa em sites com cadeado. A chave secreta **não passa por servidor nenhum** — nem o meu, nem o de terceiros. É por isso que não recomendo os sites que geram chaves VAPID online: neles a chave secreta é criada no servidor de outra pessoa.
+As chaves são criadas pelo seu próprio app, no seu servidor da Vercel, e a chave secreta **nunca passa pelo navegador** nem por serviço de terceiros. É por isso que não recomendo os sites que geram chaves VAPID online: neles a chave secreta é criada no servidor de outra pessoa.
 
 ### Rodar no seu computador
 

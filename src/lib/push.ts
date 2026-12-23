@@ -123,6 +123,17 @@ export async function subscribeDevice(): Promise<EstadoPush> {
   return 'ativo';
 }
 
+/** Manda uma notificação de teste só para este dispositivo. */
+export async function enviarTeste(): Promise<void> {
+  const sub = await getSubscription();
+  if (!sub) throw new Error('Aparelho não inscrito');
+  const res = await apiFetch('/api/notifications/subscribe', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'test', endpoint: sub.endpoint }),
+  });
+  if (!res.ok) throw new Error('Falha ao enviar o teste');
+}
+
 /** Silencia (false) ou reativa (true) as notificações neste dispositivo. */
 export async function setDeviceAtivo(ativo: boolean): Promise<EstadoPush> {
   const sub = await getSubscription();

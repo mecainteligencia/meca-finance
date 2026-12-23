@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/api-auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import webpush from 'web-push';
+import { getPushConfig } from '@/lib/push-config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,6 +55,24 @@ export async function POST(req: NextRequest) {
         .eq('endpoint', endpoint)
         .maybeSingle();
       return NextResponse.json({ ok: true, ativo: data?.ativo ?? null });
+    }
+
+    // Só para este aparelho: confirma na hora que o push chega, sem esperar o horário do lembrete.
+    if (action === 'test') {
+      const { data: s } = await supabaseAdmin
+        .from('push_subscriptions')
+        .select('endpoint, p256dh, auth')
+        .eq('endpoint', endpoint)
+        .maybeSingle();
+      if (!s) return NextResponse.json({ error: 'Aparelho não inscrito' }, { status: 404 });
+      const cfg = await getPushConfig();
+      webpush.setVapidDetails(cfg.subject, cfg.publicKey, cfg.privateKey);
+      await webpush.sendNotification(
+        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify({ title: 'Notificações ligadas', body: 'É assim que o aviso de conta a vencer vai chegar.', tag: 'teste', url: '/contas-a-pagar' }),
+        { urgency: 'high', TTL: 600 }
+      );
+      return NextResponse.json({ ok: true });
     }
 
     if (action === 'unsubscribe') {
