@@ -72,7 +72,7 @@ export default function LoginForm({ porEmail = false, recuperaPorEmail = false }
       <div className="card p-8">
         {linkEnviado ? (
           <p className="text-sm text-zinc-600 dark:text-[#B8B8B8]">
-            Se <strong className="text-zinc-900 dark:text-white">{email}</strong> tiver acesso ao app, um link para criar uma senha nova chega nesse e-mail em alguns minutos. Confira também o spam.
+            Se <strong className="text-zinc-900 dark:text-white">{email}</strong> tiver acesso ao app, um link para criar uma senha nova chega nesse e-mail em alguns minutos, em inglês, com o título <strong>Reset your password</strong>. Toque em <strong>Reset password</strong>. Confira também o spam.
           </p>
         ) : (
           <form onSubmit={enviarLink} className="space-y-5">

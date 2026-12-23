@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldOff, Loader2, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import PessoasComAcesso from './PessoasComAcesso';
+import TrocarSenha from './TrocarSenha';
 import RecuperacaoPorEmail from './RecuperacaoPorEmail';
 
 interface Inscricao { id: string; qr: string; segredo: string }
@@ -155,7 +155,7 @@ export default function Seguranca() {
 
       <RecuperacaoPorEmail />
 
-      <PessoasComAcesso />
+      <TrocarSenha />
     </div>
   );
 }
