@@ -23,7 +23,7 @@ const PASSOS = [
   },
   {
     titulo: 'Cor do app',
-    texto: 'Escolha o tema deste aparelho. Dá para trocar depois em Configurações > Personalização.',
+    texto: 'Escolha o tema deste aparelho.',
     Tela: SeletorTema,
   },
   {
@@ -89,6 +89,7 @@ export default function BoasVindasPage() {
           <div>
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">{titulo}</h1>
             <p className="mt-1 text-sm text-zinc-600 dark:text-[#B8B8B8]">{texto}</p>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-[#888]">Tudo o que você preencher aqui pode ser editado depois, em Configurações.</p>
           </div>
 
           {Tela ? <Tela /> : (
