@@ -259,7 +259,7 @@ export default function PersonalizacaoForm() {
       </div>
 
       <div>
-        <label className="label">Logo do menu</label>
+        <label className="label">Logo do menu (opcional)</label>
         <div className="flex items-center gap-3">
           <div className="w-14 h-14 rounded-xl border border-zinc-200 dark:border-white/5 bg-zinc-100 dark:bg-[#18181B] flex items-center justify-center overflow-hidden shrink-0">
             {iconeAppBase64
