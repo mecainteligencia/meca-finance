@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import CodigoDuasEtapas, { precisaSegundaEtapa } from './CodigoDuasEtapas';
 import EntrarComCodigo from './EntrarComCodigo';
+import SenhaPeloSupabase from './SenhaPeloSupabase';
 
 /** Para onde ir depois de entrar: o ?voltar= (ex.: a autorização de um conector), só se for deste site. */
 function destino(): string {
@@ -17,8 +18,8 @@ function destino(): string {
 /**
  * porEmail: "Entrar com código" e "Esqueci minha senha" dependem do Supabase
  * mandar e-mail com o endereço do app, o que a instalação pelo botão da Vercel
- * não configura. Desligados, a senha esquecida se troca em Configurações >
- * Segurança. Quem configurou o e-mail no Supabase liga com a chave
+ * não configura. Desligados, "Esqueci minha senha" ensina a trocar pelo
+ * SQL Editor do Supabase (SenhaPeloSupabase) ou em Configurações > Segurança. Quem configurou o e-mail no Supabase liga com a chave
  * login_por_email = 'true' em configuracoes (README).
  */
 export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) {
@@ -58,6 +59,8 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
     }
     setLinkEnviado(true);
   }
+
+  if (recuperando && !porEmail) return <SenhaPeloSupabase onVoltar={() => setRecuperando(false)} />;
 
   if (recuperando) {
     return (
@@ -210,9 +213,13 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
       </button>
         </>
       ) : (
-        <p className="mt-5 text-center text-xs text-zinc-500 dark:text-[#888]">
-          Esqueceu a senha? Quem também tem acesso troca para você em Configurações &gt; Segurança. Se só você usa o app, veja a aula “Se algo der errado”.
-        </p>
+        <button
+          type="button"
+          onClick={() => setRecuperando(true)}
+          className="w-full mt-4 text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white transition-colors"
+        >
+          Esqueci minha senha
+        </button>
       )}
     </div>
   );
