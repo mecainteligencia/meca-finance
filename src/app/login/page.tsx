@@ -1,4 +1,6 @@
+import { redirect } from 'next/navigation';
 import { getGeneralConfig } from '@/lib/config';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import LoginForm from '@/components/Auth/LoginForm';
 
 // Sem isso, o Next.js pré-renderiza a tela em build time e congela o nome/logo
@@ -6,6 +8,10 @@ import LoginForm from '@/components/Auth/LoginForm';
 export const dynamic = 'force-dynamic';
 
 export default async function LoginPage() {
+  // App recém-instalado, sem nenhum login: vai para a Configuração inicial.
+  const { data } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1 });
+  if (data && data.users.length === 0) redirect('/instalacao');
+
   const { nomeSistema, nomePessoa1, nomePessoa2 } = await getGeneralConfig();
 
   return (

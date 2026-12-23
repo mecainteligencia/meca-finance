@@ -10,6 +10,8 @@ App de finanças pessoais/familiares: transações, cartões de crédito, catego
 
 Você não precisa instalar nada no computador nem saber programar. São 3 passos, tudo pelo navegador, e dá para fazer no plano gratuito do Supabase e da Vercel.
 
+> **Atalho:** os passos de login, cadastro, endereço e e-mail (1.3, 1.4 e 2.5 a 2.7) são feitos pela tela **Configuração inicial**, que abre sozinha na primeira visita ao app publicado (ou em `/instalacao`). Ela pede um código de acesso do Supabase ([Access Tokens](https://supabase.com/dashboard/account/tokens), com **Auth config** e **Project settings** em leitura e escrita), que é usado uma vez e não fica guardado.
+
 Cada família deve ter seu **próprio projeto Supabase**. O app foi feito para uso doméstico: quem consegue logar enxerga todos os dados daquele banco, sem separação por pessoa. É de propósito — marido e esposa precisam ver as mesmas contas. Mas significa que **duas famílias não podem dividir o mesmo projeto Supabase**, ou uma veria as finanças da outra.
 
 ### 1. Criar o banco de dados (Supabase)
