@@ -15,6 +15,12 @@ import { supabase } from '@/lib/supabase';
 const CHAVE = 'recuperacao_por_email';
 const REF = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split('.')[0];
 const PAGINA_SUPABASE = `https://supabase.com/dashboard/project/${REF}/auth/url-configuration`;
+// Aba Storage do projeto na Vercel; [team] a Vercel troca pela conta de quem clica.
+// Pelo botão de instalação, o projeto nasce com o nome do repositório.
+const PROJETO = process.env.NEXT_PUBLIC_VERCEL_GIT_REPO_SLUG;
+const PAGINA_VERCEL = PROJETO
+  ? `https://vercel.com/d?to=${encodeURIComponent(`/[team]/${PROJETO}/stores`)}&title=Abrir+o+banco+de+dados`
+  : 'https://vercel.com/dashboard';
 
 /** Endereço fixo do app (não o de uma publicação específica): é o que vai em Site URL. Fora da Vercel, o aberto agora. */
 export function enderecoDoApp(): string {
@@ -88,10 +94,10 @@ export default function RecuperacaoPorEmail({ onPronto }: { onPronto?: () => voi
           </div>
         </li>
         <li>
-          Entre no Supabase pela Vercel: abra o projeto <strong>meca-finance</strong>, a aba <strong>Storage</strong>, clique no banco e em <strong>Open in Supabase</strong>.
+          Entre no Supabase pela Vercel: o botão abre a aba <strong>Storage</strong> do seu projeto. Lá, clique no banco e em <strong>Open in Supabase</strong>.
           <div className="mt-2">
-            <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer" className={botao}>
-              <ExternalLink size={15} /> Abrir a Vercel
+            <a href={PAGINA_VERCEL} target="_blank" rel="noreferrer" className={botao}>
+              <ExternalLink size={15} /> Abrir o banco na Vercel
             </a>
           </div>
         </li>
