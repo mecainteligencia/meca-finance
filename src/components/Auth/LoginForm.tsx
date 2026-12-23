@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import CodigoDuasEtapas, { precisaSegundaEtapa } from './CodigoDuasEtapas';
 import EntrarComCodigo from './EntrarComCodigo';
-import SenhaPeloSupabase from './SenhaPeloSupabase';
+import EsqueciSenha from './EsqueciSenha';
 
 /** Para onde ir depois de entrar: o ?voltar= (ex.: a autorização de um conector), só se for deste site. */
 function destino(): string {
@@ -18,8 +18,8 @@ function destino(): string {
 /**
  * porEmail: "Entrar com código" e "Esqueci minha senha" dependem do Supabase
  * mandar e-mail com o endereço do app, o que a instalação pelo botão da Vercel
- * não configura. Desligados, "Esqueci minha senha" ensina a trocar pelo
- * SQL Editor do Supabase (SenhaPeloSupabase) ou em Configurações > Segurança. Quem configurou o e-mail no Supabase liga com a chave
+ * não configura. Desligados, "Esqueci minha senha" ensina o caminho sem e-mail
+ * (EsqueciSenha): outra pessoa troca em Configurações > Segurança, ou o login é refeito. Quem configurou o e-mail no Supabase liga com a chave
  * login_por_email = 'true' em configuracoes (README).
  */
 export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) {
@@ -60,7 +60,7 @@ export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) 
     setLinkEnviado(true);
   }
 
-  if (recuperando && !porEmail) return <SenhaPeloSupabase onVoltar={() => setRecuperando(false)} />;
+  if (recuperando && !porEmail) return <EsqueciSenha onVoltar={() => setRecuperando(false)} />;
 
   if (recuperando) {
     return (

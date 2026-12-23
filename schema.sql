@@ -646,6 +646,28 @@ begin
   end if;
 end $$;
 
+-- Senha esquecida sem e-mail: quem apaga o último login no painel do Supabase
+-- (só o dono entra lá) reabre a Configuração inicial por 1 hora. Nenhuma tabela
+-- do app aponta para auth.users, então apagar um login não apaga dado nenhum.
+create or replace function privado.reabre_instalacao() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from auth.users) then
+    insert into public.configuracoes (chave, valor) values ('instalacao_aberta_em', now()::text)
+    on conflict (chave) do update set valor = excluded.valor, updated_at = now();
+  end if;
+  return null;
+end $$;
+
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'reabre_instalacao' and tgrelid = 'auth.users'::regclass) then
+    create trigger reabre_instalacao
+      after delete on auth.users
+      for each statement execute function privado.reabre_instalacao();
+  end if;
+end $$;
+
 -- Prazo da Configuração inicial: enquanto não existe nenhum login, cada
 -- publicação reabre por 1 hora a criação do primeiro (api/instalacao).
 insert into configuracoes (chave, valor)
