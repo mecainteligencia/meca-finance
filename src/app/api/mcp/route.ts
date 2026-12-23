@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
 
       // Com o token de quem autorizou o conector, e não a service role: o RLS do
       // banco (incluindo a verificação em duas etapas) vale como dentro do app.
-      const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)!, {
         auth: { persistSession: false },
         global: { headers: { Authorization: req.headers.get('Authorization')! } },
       });

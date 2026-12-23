@@ -10,6 +10,8 @@ import { createClient } from '@supabase/supabase-js';
  */
 export const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  // A integração Supabase da Vercel cria as chaves novas (publishable/secret) em vez
+  // das antigas (anon/service_role); as duas funcionam igual com o supabase-js.
+  (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY)!,
   { auth: { persistSession: false } }
 );
