@@ -49,7 +49,7 @@ Só isso. **Todo o resto é configurado dentro do app**, sem mexer em código ne
 
 ### 3. Primeiro uso
 
-O `schema.sql` cria a estrutura e, numa instalação nova, as 12 categorias mais comuns (Moradia, Mercado, Transporte…), sem nenhum outro dado de exemplo. Na primeira vez que você entra, o app abre um guia curto que passa por quem usa o app, a cor, as contas e cartões, as categorias, a IA e os lembretes, e termina no primeiro extrato. O guia não se pula: só segue depois de salvar quem usa o app, cadastrar uma conta ou cartão e ter uma categoria; a IA é opcional. Depois, tudo fica em **Configurações**:
+O `schema.sql` cria a estrutura e, numa instalação nova, as 15 categorias mais comuns (Aluguel, Energia, Água, Mercado…), sem nenhum outro dado de exemplo. Na primeira vez que você entra, o app abre um guia curto que passa por quem usa o app, a cor, as contas e cartões, as categorias, a IA e os lembretes, e termina no primeiro extrato. O guia não se pula: só segue depois de salvar quem usa o app, cadastrar uma conta ou cartão e ter uma categoria; a IA é opcional. Depois, tudo fica em **Configurações**:
 
 - **Cartões & contas** — seus métodos de pagamento
 - **Categorias & orçamento** — para onde vai o dinheiro e quanto pode ir

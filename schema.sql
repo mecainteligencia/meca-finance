@@ -683,14 +683,17 @@ begin
   if not exists (select 1 from configuracoes where chave = 'categorias_iniciais')
      and not exists (select 1 from categorias) then
     insert into categorias (nome, tipo_custo, icone, cor_hex, prioridade) values
-      ('Moradia',                 'fixo',     '🏠', '#6366f1', 'essencial'),
-      ('Contas da casa',          'fixo',     '💡', '#0ea5e9', 'essencial'),
+      ('Aluguel',                 'fixo',     '🏠', '#6366f1', 'essencial'),
+      ('Condomínio',              'fixo',     '🏢', '#4f46e5', 'essencial'),
+      ('Energia',                 'fixo',     '💡', '#eab308', 'essencial'),
+      ('Água',                    'fixo',     '💧', '#0ea5e9', 'essencial'),
+      ('Internet e celular',      'fixo',     '📶', '#06b6d4', 'essencial'),
       ('Mercado',                 'variavel', '🛒', '#22c55e', 'essencial'),
       ('Transporte',              'variavel', '🚗', '#f59e0b', 'essencial'),
       ('Saúde',                   'variavel', '💊', '#ef4444', 'essencial'),
       ('Educação',                'fixo',     '📚', '#8b5cf6', 'importante'),
       ('Cuidados pessoais',       'variavel', '💇', '#ec4899', 'importante'),
-      ('Restaurantes e delivery', 'variavel', '🍔', '#f97316', 'superfluo'),
+      ('Delivery e restaurantes', 'variavel', '🍔', '#f97316', 'superfluo'),
       ('Lazer',                   'variavel', '🎉', '#14b8a6', 'superfluo'),
       ('Assinaturas',             'fixo',     '📺', '#a855f7', 'superfluo'),
       ('Compras',                 'variavel', '🛍️', '#e11d48', 'superfluo'),
