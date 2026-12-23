@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Download, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -12,6 +13,7 @@ export function InstallAppButton() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -45,7 +47,8 @@ export function InstallAppButton() {
     setInstallPrompt(null);
   };
 
-  if (isInstalled || dismissed || !installPrompt) return null;
+  // Na Configuração inicial o aviso cobriria o botão de criar o acesso e tiraria o foco do prazo de 1 hora.
+  if (isInstalled || dismissed || !installPrompt || pathname === '/instalacao') return null;
 
   return (
     <div className="fixed left-4 right-4 z-40 mx-auto max-w-sm bottom-[calc(var(--nav-mobile)+12px)] lg:bottom-4">
