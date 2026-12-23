@@ -675,32 +675,32 @@ select 'instalacao_aberta_em', now()::text
 where not exists (select 1 from auth.users)
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();
 
--- Categorias mais comuns, só numa instalação nova (nenhuma categoria ainda).
--- A marca categorias_iniciais impede recriá-las se a família apagar todas depois,
--- e numa instalação antiga, que já tem categorias, só é gravada.
+-- Categorias comuns a toda casa, para o primeiro extrato já ter onde cair.
+-- Uma vez só (a marca categorias_iniciais): este arquivo roda a cada deploy, e uma
+-- categoria apagada não pode voltar. Banco que já tem categorias só ganha a marca.
 do $$
 begin
-  if not exists (select 1 from configuracoes where chave = 'categorias_iniciais')
-     and not exists (select 1 from categorias) then
-    insert into categorias (nome, tipo_custo, icone, cor_hex, prioridade) values
-      ('Aluguel',                 'fixo',     '🏠', '#6366f1', 'essencial'),
-      ('Condomínio',              'fixo',     '🏢', '#4f46e5', 'essencial'),
-      ('Energia',                 'fixo',     '💡', '#eab308', 'essencial'),
-      ('Água',                    'fixo',     '💧', '#0ea5e9', 'essencial'),
-      ('Internet e celular',      'fixo',     '📶', '#06b6d4', 'essencial'),
-      ('Mercado',                 'variavel', '🛒', '#22c55e', 'essencial'),
-      ('Transporte',              'variavel', '🚗', '#f59e0b', 'essencial'),
-      ('Saúde',                   'variavel', '💊', '#ef4444', 'essencial'),
-      ('Educação',                'fixo',     '📚', '#8b5cf6', 'importante'),
-      ('Cuidados pessoais',       'variavel', '💇', '#ec4899', 'importante'),
-      ('Delivery e restaurantes', 'variavel', '🍔', '#f97316', 'superfluo'),
-      ('Lazer',                   'variavel', '🎉', '#14b8a6', 'superfluo'),
-      ('Assinaturas',             'fixo',     '📺', '#a855f7', 'superfluo'),
-      ('Compras',                 'variavel', '🛍️', '#e11d48', 'superfluo'),
-      ('Outros',                  'variavel', '📦', '#64748b', 'importante');
+  if not exists (select 1 from configuracoes where chave = 'categorias_iniciais') then
+    if not exists (select 1 from categorias) then
+      insert into categorias (nome, tipo_custo, prioridade, icone) values
+        ('Aluguel',                 'fixo',     'essencial',  '🏠'),
+        ('Condomínio',              'fixo',     'essencial',  '🏢'),
+        ('Energia',                 'fixo',     'essencial',  '💡'),
+        ('Água',                    'fixo',     'essencial',  '💧'),
+        ('Internet',                'fixo',     'essencial',  '📶'),
+        ('Mercado',                 'variavel', 'essencial',  '🛒'),
+        ('Transporte',              'variavel', 'essencial',  '🚗'),
+        ('Saúde',                   'variavel', 'essencial',  '💊'),
+        ('Educação',                'fixo',     'importante', '📚'),
+        ('Vestuário',               'variavel', 'importante', '👕'),
+        ('Cuidados pessoais',       'variavel', 'importante', '💅'),
+        ('Assinaturas',             'fixo',     'superfluo',  '📱'),
+        ('Restaurantes e delivery', 'variavel', 'superfluo',  '🍽️'),
+        ('Lazer',                   'variavel', 'superfluo',  '🎬'),
+        ('Outros',                  'variavel', 'importante', '📦');
+    end if;
+    insert into configuracoes (chave, valor) values ('categorias_iniciais', 'sim');
   end if;
-  insert into configuracoes (chave, valor) values ('categorias_iniciais', now()::text)
-  on conflict (chave) do nothing;
 end $$;
 
 -- ============================================================
