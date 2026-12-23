@@ -1,23 +1,36 @@
 'use client';
 
-import { useState } from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, XCircle, Clock, AlertTriangle } from 'lucide-react';
 
 interface Item { item: string; ok: boolean; detalhe?: string }
+type Estado = { estado: 'feita' | 'aberta' | 'expirada'; minutos: number };
+
+const REFAZER = (
+  <ol className="list-decimal pl-5 space-y-1 mt-2">
+    <li>Na Vercel, abra o projeto <strong>meca-finance</strong> e a aba <strong>Deployments</strong>.</li>
+    <li>Na publicação de cima, clique nos <strong>⋯</strong> e em <strong>Redeploy</strong>.</li>
+    <li>Espere terminar (uns 3 minutos) e abra o app de novo. Você ganha mais 1 hora.</li>
+  </ol>
+);
 
 export default function Instalacao() {
-  const [token, setToken] = useState('');
+  const [estado, setEstado] = useState<Estado | null>(null);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [outra, setOutra] = useState(false);
   const [email2, setEmail2] = useState('');
   const [senha2, setSenha2] = useState('');
-  const [comGmail, setComGmail] = useState(false);
-  const [gmail, setGmail] = useState('');
-  const [senhaApp, setSenhaApp] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [itens, setItens] = useState<Item[] | null>(null);
+
+  useEffect(() => {
+    fetch('/api/instalacao').then(r => r.json()).then((e: Estado) => {
+      if (e.estado === 'feita') window.location.replace('/login');
+      else setEstado(e);
+    });
+  }, []);
 
   async function aplicar(e: React.FormEvent) {
     e.preventDefault();
@@ -28,20 +41,117 @@ export default function Instalacao() {
       const r = await fetch('/api/instalacao', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, pessoas, gmail: comGmail ? { email: gmail, senhaApp } : undefined }),
+        body: JSON.stringify({ pessoas }),
       });
       const d = await r.json();
-      if (!r.ok) setErro(d.error ?? 'Não deu certo. Tente de novo.');
-      else { setItens(d.itens); setToken(''); }
+      if (r.status === 410) setEstado({ estado: 'expirada', minutos: 0 });
+      else if (!r.ok) setErro(d.error ?? 'Não deu certo. Tente de novo.');
+      else setItens(d.itens);
     } catch {
       setErro('Sem conexão com o app. Confira a internet e tente de novo.');
     }
     setCarregando(false);
   }
 
-  const caixaErro = erro && (
-    <p className="text-sm text-rose-600 bg-rose-400/10 border border-rose-400/20 rounded-xl px-3 py-2">{erro}</p>
-  );
+  const texto = 'text-sm text-zinc-600 dark:text-[#B8B8B8]';
+
+  let conteudo: React.ReactNode;
+  if (!estado) {
+    conteudo = <div className="card p-8 h-48 animate-pulse" />;
+  } else if (itens) {
+    const criouDono = itens[0]?.ok;
+    conteudo = (
+      <div className="card p-8 space-y-4">
+        <ul className="space-y-3">
+          {itens.map((i, n) => (
+            <li key={n} className="flex gap-3 text-sm">
+              {i.ok ? <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" /> : <XCircle className="w-5 h-5 text-rose-500 shrink-0" />}
+              <span className="text-zinc-700 dark:text-[#DDD]">
+                {i.item}
+                {i.detalhe && <span className="block text-zinc-500 dark:text-[#999] mt-0.5">{i.detalhe}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {criouDono ? (
+          <>
+            <p className={texto}>
+              Pronto. Guarde a senha num lugar seguro: o app não manda e-mail de recuperação.
+              Para dar acesso a mais alguém ou trocar uma senha depois: <strong>Configurações &gt; Segurança</strong>.
+            </p>
+            <a href="/login" className="btn-primary w-full flex items-center justify-center py-3">Ir para o login</a>
+          </>
+        ) : (
+          <button type="button" onClick={() => setItens(null)} className="btn-primary w-full py-3">Tentar de novo</button>
+        )}
+      </div>
+    );
+  } else if (estado.estado === 'expirada') {
+    conteudo = (
+      <div className="card p-8 space-y-3">
+        <p className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-white">
+          <Clock className="w-5 h-5 text-amber-500" /> O prazo de 1 hora passou
+        </p>
+        <div className={texto}>
+          Por segurança, o primeiro login só pode ser criado até 1 hora depois da instalação. Não perdeu nada: é só reabrir o prazo.
+          {REFAZER}
+        </div>
+      </div>
+    );
+  } else {
+    conteudo = (
+      <form onSubmit={aplicar} className="card p-8 space-y-5">
+        <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-zinc-700 dark:text-[#DDD]">
+          <p className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-500" /> Faça agora, sem parar no meio
+          </p>
+          <p className="mt-1">
+            Por segurança, esta tela só funciona até 1 hora depois da instalação. Faltam <strong>{estado.minutos} minutos</strong>.
+            Leva 1 minuto: crie o seu e-mail e senha de acesso ao app.
+          </p>
+          <details className="mt-2">
+            <summary className="cursor-pointer underline">E se o prazo passar?</summary>
+            {REFAZER}
+          </details>
+        </div>
+
+        <div>
+          <label className="label">Seu e-mail</label>
+          <input type="email" className="input" placeholder="seu@email.com" value={email}
+            onChange={e => setEmail(e.target.value)} required autoComplete="email" />
+        </div>
+        <div>
+          <label className="label">Crie uma senha para entrar no app</label>
+          <input type="password" className="input" placeholder="Pelo menos 8 caracteres" value={senha}
+            onChange={e => setSenha(e.target.value)} required minLength={8} autoComplete="new-password" />
+          <p className="text-xs text-zinc-500 dark:text-[#888] mt-1.5">
+            É a senha do app, não a do Gmail nem a da Vercel. Anote num lugar seguro.
+          </p>
+        </div>
+
+        <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-[#DDD]">
+          <input type="checkbox" checked={outra} onChange={e => setOutra(e.target.checked)} />
+          Criar também o login de outra pessoa da família
+        </label>
+        {outra && (
+          <div className="space-y-4 pl-6">
+            <input type="email" className="input" placeholder="E-mail da outra pessoa" value={email2}
+              onChange={e => setEmail2(e.target.value)} required autoComplete="off" />
+            <input type="password" className="input" placeholder="Senha dela (8 caracteres ou mais)" value={senha2}
+              onChange={e => setSenha2(e.target.value)} required minLength={8} autoComplete="new-password" />
+            <p className="text-xs text-zinc-500 dark:text-[#888]">Dá para fazer isso depois também, em Configurações &gt; Segurança.</p>
+          </div>
+        )}
+
+        {erro && <p className="text-sm text-rose-600 bg-rose-400/10 border border-rose-400/20 rounded-xl px-3 py-2">{erro}</p>}
+
+        <button type="submit" disabled={carregando} className="btn-primary w-full flex items-center justify-center gap-2 py-3">
+          {carregando && <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+          Criar meu acesso
+        </button>
+      </form>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-transparent px-4 py-10">
@@ -50,90 +160,9 @@ export default function Instalacao() {
           <img src="/logo-meca.svg" alt="Meca Finance" className="hidden dark:block h-12 mx-auto mb-5" />
           <img src="/logo-meca-claro.svg" alt="Meca Finance" className="dark:hidden h-12 mx-auto mb-5" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">Configuração inicial</h1>
-          <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1">Uma vez só. Depois é só entrar.</p>
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1">O seu app está no ar. Falta só o seu acesso.</p>
         </div>
-
-        {itens ? (
-          <div className="card p-8 space-y-4">
-            <ul className="space-y-3">
-              {itens.map((i, n) => (
-                <li key={n} className="flex gap-3 text-sm">
-                  {i.ok
-                    ? <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-                    : <XCircle className="w-5 h-5 text-rose-500 shrink-0" />}
-                  <span className="text-zinc-700 dark:text-[#DDD]">
-                    {i.item}
-                    {i.detalhe && <span className="block text-zinc-500 dark:text-[#999] mt-0.5">{i.detalhe}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-zinc-500 dark:text-[#888]">
-              O código de acesso não foi guardado. Se quiser, apague-o no Supabase, em Access Tokens.
-            </p>
-            <a href="/login" className="btn-primary w-full flex items-center justify-center py-3">Ir para o login</a>
-            <button type="button" onClick={() => setItens(null)} className="w-full text-sm text-zinc-500 dark:text-[#888] hover:text-zinc-900 dark:hover:text-white">
-              Refazer
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={aplicar} className="card p-8 space-y-5">
-            <div>
-              <label className="label">Código de acesso do Supabase</label>
-              <input type="password" className="input" placeholder="sbp_..." value={token}
-                onChange={e => setToken(e.target.value)} required autoComplete="off" />
-              <p className="text-xs text-zinc-500 dark:text-[#888] mt-1.5">
-                Na Vercel: aba Storage, clique no banco e em <strong>Open in Supabase</strong>. Depois abra{' '}
-                <a className="underline" href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noreferrer">Access Tokens</a>{' '}
-                e gere um código com <strong>Auth config</strong> e <strong>Project settings</strong> em leitura e escrita.
-              </p>
-            </div>
-
-            <div>
-              <label className="label">Seu e-mail (para entrar no app)</label>
-              <input type="email" className="input" placeholder="seu@email.com" value={email}
-                onChange={e => setEmail(e.target.value)} required autoComplete="email" />
-            </div>
-            <div>
-              <label className="label">Sua senha</label>
-              <input type="password" className="input" placeholder="Pelo menos 8 caracteres" value={senha}
-                onChange={e => setSenha(e.target.value)} required minLength={8} autoComplete="new-password" />
-            </div>
-
-            <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-[#DDD]">
-              <input type="checkbox" checked={outra} onChange={e => setOutra(e.target.checked)} />
-              Criar também o login de outra pessoa
-            </label>
-            {outra && (
-              <div className="space-y-4 pl-6">
-                <input type="email" className="input" placeholder="E-mail da outra pessoa" value={email2}
-                  onChange={e => setEmail2(e.target.value)} required autoComplete="off" />
-                <input type="password" className="input" placeholder="Senha dela (8 caracteres ou mais)" value={senha2}
-                  onChange={e => setSenha2(e.target.value)} required minLength={8} autoComplete="new-password" />
-              </div>
-            )}
-
-            <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-[#DDD]">
-              <input type="checkbox" checked={comGmail} onChange={e => setComGmail(e.target.checked)} />
-              Enviar os e-mails do app pelo meu Gmail (opcional)
-            </label>
-            {comGmail && (
-              <div className="space-y-4 pl-6">
-                <input type="email" className="input" placeholder="seu@gmail.com" value={gmail}
-                  onChange={e => setGmail(e.target.value)} required autoComplete="off" />
-                <input type="password" className="input" placeholder="Senha de app do Google (16 letras)" value={senhaApp}
-                  onChange={e => setSenhaApp(e.target.value)} required autoComplete="off" />
-              </div>
-            )}
-
-            {caixaErro}
-
-            <button type="submit" disabled={carregando} className="btn-primary w-full flex items-center justify-center gap-2 py-3">
-              {carregando && <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-              Aplicar configuração
-            </button>
-          </form>
-        )}
+        {conteudo}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldOff, Loader2, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import PessoasComAcesso from './PessoasComAcesso';
 
 interface Inscricao { id: string; qr: string; segredo: string }
 
@@ -151,16 +152,7 @@ export default function Seguranca() {
         </p>
       )}
 
-      <div className="card p-5 lg:p-6 border border-zinc-200 dark:border-white/5">
-        <h2 className="font-display font-semibold text-zinc-900 dark:text-zinc-100">Instalação</h2>
-        <p className="text-sm text-zinc-600 dark:text-[#B8B8B8] mt-0.5">
-          Refaz a Configuração inicial: fecha o cadastro aberto, registra o endereço do app, liga o código por e-mail,
-          cria um login novo e liga o envio pelo Gmail. Útil se você trocou o endereço do app ou quer dar acesso a mais alguém.
-        </p>
-        <a href="/instalacao" className={`mt-5 ${botao} bg-zinc-100 dark:bg-white/5 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/10`}>
-          Abrir a Configuração inicial
-        </a>
-      </div>
+      <PessoasComAcesso />
     </div>
   );
 }

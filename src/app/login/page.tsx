@@ -13,6 +13,7 @@ export default async function LoginPage() {
   if (data && data.users.length === 0) redirect('/instalacao');
 
   const { nomeSistema, nomePessoa1, nomePessoa2 } = await getGeneralConfig();
+  const { data: porEmail } = await supabaseAdmin.from('configuracoes').select('valor').eq('chave', 'login_por_email').maybeSingle();
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-transparent px-4">
@@ -25,7 +26,7 @@ export default async function LoginPage() {
           <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1">{nomePessoa1} {nomePessoa2}</p>
         </div>
 
-        <LoginForm />
+        <LoginForm porEmail={porEmail?.valor === 'true'} />
 
         <p className="text-center text-xs text-zinc-400 mt-6">
           Acesso exclusivo — família {nomePessoa1} {nomePessoa2}

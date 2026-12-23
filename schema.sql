@@ -609,6 +609,51 @@ select cron.schedule(
 );
 
 -- ============================================================
+-- CADASTRO FECHADO DENTRO DO BANCO
+-- Projeto novo do Supabase aceita cadastro direto pela API com a chave pública
+-- (que vai no JavaScript do site): qualquer pessoa criaria uma conta e veria
+-- todos os dados. Aqui só passa conta criada pelo próprio app (Configuração
+-- inicial ou Configurações > Segurança), que leva app_metadata.criado_pelo_app.
+-- O cadastro pela API não consegue gravar app_metadata.
+--
+-- A conferência é no fim da transação (constraint trigger adiada): o Supabase
+-- insere a conta e só depois grava o app_metadata, na mesma transação. Sem a
+-- marca, a conta é desfeita. Consequência: "Add user" no painel do Supabase
+-- também é recusado; logins novos se criam pelo app.
+-- ============================================================
+
+create or replace function privado.so_contas_do_app() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (
+    select 1 from auth.users
+    where id = new.id and raw_app_meta_data ->> 'criado_pelo_app' = 'true'
+  ) then
+    raise exception 'Cadastro fechado: os logins deste app só são criados pelo próprio app.';
+  end if;
+  return null;
+end $$;
+
+-- Criada só se ainda não existe: recriar exigiria ser dono de auth.users, o que o
+-- Supabase não dá. Mudança de regra vai na função acima, que é substituída sempre.
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'so_contas_do_app' and tgrelid = 'auth.users'::regclass) then
+    create constraint trigger so_contas_do_app
+      after insert on auth.users
+      deferrable initially deferred
+      for each row execute function privado.so_contas_do_app();
+  end if;
+end $$;
+
+-- Prazo da Configuração inicial: enquanto não existe nenhum login, cada
+-- publicação reabre por 1 hora a criação do primeiro (api/instalacao).
+insert into configuracoes (chave, valor)
+select 'instalacao_aberta_em', now()::text
+where not exists (select 1 from auth.users)
+on conflict (chave) do update set valor = excluded.valor, updated_at = now();
+
+-- ============================================================
 -- VERSÃO DO BANCO — sempre a última instrução do arquivo.
 -- Suba o número junto com SCHEMA_VERSAO em src/lib/versao.ts sempre que o
 -- código passar a depender de algo novo aqui. Abaixo do esperado, o app

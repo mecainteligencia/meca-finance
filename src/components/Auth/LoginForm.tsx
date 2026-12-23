@@ -14,7 +14,14 @@ function destino(): string {
   return url.origin === window.location.origin ? url.pathname + url.search : '/dashboard';
 }
 
-export default function LoginForm() {
+/**
+ * porEmail: "Entrar com código" e "Esqueci minha senha" dependem do Supabase
+ * mandar e-mail com o endereço do app, o que a instalação pelo botão da Vercel
+ * não configura. Desligados, a senha esquecida se troca em Configurações >
+ * Segurança. Quem configurou o e-mail no Supabase liga com a chave
+ * login_por_email = 'true' em configuracoes (README).
+ */
+export default function LoginForm({ porEmail = false }: { porEmail?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -185,6 +192,8 @@ export default function LoginForm() {
           Entrar
         </button>
       </form>
+      {porEmail ? (
+        <>
       <button
         type="button"
         onClick={() => { setPorCodigo(true); setErro(''); }}
@@ -199,6 +208,12 @@ export default function LoginForm() {
       >
         Esqueci minha senha
       </button>
+        </>
+      ) : (
+        <p className="mt-5 text-center text-xs text-zinc-500 dark:text-[#888]">
+          Esqueceu a senha? Quem também tem acesso troca para você em Configurações &gt; Segurança. Se só você usa o app, veja a aula “Se algo der errado”.
+        </p>
+      )}
     </div>
   );
 }
