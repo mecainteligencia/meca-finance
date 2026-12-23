@@ -17,6 +17,26 @@ function carregarImagem(src: string): Promise<HTMLImageElement> {
 }
 
 /**
+ * Abre a foto como imagem. Chrome e Edge não abrem HEIC, o formato padrão de foto
+ * do iPhone (o Safari abre): nesse caso converte para JPEG antes. A biblioteca
+ * (~3 MB) só é baixada quando o navegador não consegue abrir o arquivo.
+ */
+async function abrirImagem(file: File): Promise<HTMLImageElement> {
+  try {
+    return await carregarImagem(await lerDataUrl(file));
+  } catch (erro) {
+    const { heicTo, isHeic } = await import('heic-to/csp');
+    if (!(await isHeic(file))) throw erro;
+    const url = URL.createObjectURL(await heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 }));
+    try {
+      return await carregarImagem(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
+/**
  * Lê a imagem e devolve um PNG 512x512 com corte quadrado centralizado.
  * O ícone do PWA é sempre quadrado: uma foto vertical entregue inteira ganha
  * barras brancas na tela inicial do celular. Cortar aqui (e não só exibir com
@@ -25,7 +45,7 @@ function carregarImagem(src: string): Promise<HTMLImageElement> {
  * instalação — com JPEG ele nem oferece instalar o app.
  */
 export async function fileParaIconeQuadrado(file: File): Promise<{ base64: string; mimeType: string }> {
-  const img = await carregarImagem(await lerDataUrl(file));
+  const img = await abrirImagem(file);
   const lado = Math.min(img.width, img.height);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
@@ -37,16 +57,14 @@ export async function fileParaIconeQuadrado(file: File): Promise<{ base64: strin
 
 /**
  * Lê a imagem e a normaliza para JPEG redimensionado (máx. 1600px) via canvas.
- * Resolve fotos de celular em HEIC (iPhone) e reduz o tamanho do envio — uma foto
- * de aparelho passa a caber no limite de corpo de requisição da serverless (~4,5 MB
- * na Vercel), evitando falhas antes mesmo de chegar ao modelo. Em caso de falha na
- * normalização (ex.: HEIC sem suporte no browser), envia o arquivo original.
+ * Reduz o tamanho do envio — uma foto de aparelho passa a caber no limite de corpo
+ * de requisição da serverless (~4,5 MB na Vercel), evitando falhas antes mesmo de
+ * chegar ao modelo. Se nem a conversão de HEIC abrir o arquivo, envia o original.
  * Só roda no client (usa canvas/Image).
  */
 export async function fileParaBase64(file: File): Promise<{ base64: string; mimeType: string }> {
-  const dataUrl = await lerDataUrl(file);
   try {
-    const img = await carregarImagem(dataUrl);
+    const img = await abrirImagem(file);
     const maxDim = 1600;
     let { width, height } = img;
     if (Math.max(width, height) > maxDim) {
@@ -63,6 +81,7 @@ export async function fileParaBase64(file: File): Promise<{ base64: string; mime
     const jpeg = canvas.toDataURL('image/jpeg', 0.85);
     return { base64: jpeg.split(',')[1] ?? '', mimeType: 'image/jpeg' };
   } catch {
+    const dataUrl = await lerDataUrl(file);
     return { base64: dataUrl.split(',')[1] ?? '', mimeType: file.type || 'image/jpeg' };
   }
 }

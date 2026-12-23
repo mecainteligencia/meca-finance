@@ -16,6 +16,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
+  // A conversão de foto HEIC do iPhone (heic-to, em src/lib/imagem.ts) roda num worker criado de um blob.
+  "worker-src 'self' blob:",
   `connect-src 'self' ${supabase} ${supabase.replace(/^https/, 'wss')} https://raw.githubusercontent.com`,
   "object-src 'none'",
   "base-uri 'self'",
