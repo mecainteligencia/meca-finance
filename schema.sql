@@ -675,6 +675,31 @@ select 'instalacao_aberta_em', now()::text
 where not exists (select 1 from auth.users)
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();
 
+-- Categorias mais comuns, só numa instalação nova (nenhuma categoria ainda).
+-- A marca categorias_iniciais impede recriá-las se a família apagar todas depois,
+-- e numa instalação antiga, que já tem categorias, só é gravada.
+do $$
+begin
+  if not exists (select 1 from configuracoes where chave = 'categorias_iniciais')
+     and not exists (select 1 from categorias) then
+    insert into categorias (nome, tipo_custo, icone, cor_hex, prioridade) values
+      ('Moradia',                 'fixo',     '🏠', '#6366f1', 'essencial'),
+      ('Contas da casa',          'fixo',     '💡', '#0ea5e9', 'essencial'),
+      ('Mercado',                 'variavel', '🛒', '#22c55e', 'essencial'),
+      ('Transporte',              'variavel', '🚗', '#f59e0b', 'essencial'),
+      ('Saúde',                   'variavel', '💊', '#ef4444', 'essencial'),
+      ('Educação',                'fixo',     '📚', '#8b5cf6', 'importante'),
+      ('Cuidados pessoais',       'variavel', '💇', '#ec4899', 'importante'),
+      ('Restaurantes e delivery', 'variavel', '🍔', '#f97316', 'superfluo'),
+      ('Lazer',                   'variavel', '🎉', '#14b8a6', 'superfluo'),
+      ('Assinaturas',             'fixo',     '📺', '#a855f7', 'superfluo'),
+      ('Compras',                 'variavel', '🛍️', '#e11d48', 'superfluo'),
+      ('Outros',                  'variavel', '📦', '#64748b', 'importante');
+  end if;
+  insert into configuracoes (chave, valor) values ('categorias_iniciais', now()::text)
+  on conflict (chave) do nothing;
+end $$;
+
 -- ============================================================
 -- VERSÃO DO BANCO — sempre a última instrução do arquivo.
 -- Suba o número junto com SCHEMA_VERSAO em src/lib/versao.ts sempre que o
