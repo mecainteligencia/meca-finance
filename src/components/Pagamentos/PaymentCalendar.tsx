@@ -9,6 +9,7 @@ import type { Categoria, MetodoPagamento } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
 import RecorrentesNaoAgendadas from './RecorrentesNaoAgendadas';
 import VincularLancamentosModal from './VincularLancamentosModal';
+import CalendarioMes from './CalendarioMes';
 import { recomputarValorPago, pagamentosVinculados } from '@/lib/pagamentos';
 import { useTelaGrande } from '@/lib/useTelaGrande';
 
@@ -715,6 +716,17 @@ export default function PaymentCalendar() {
 
   const formProps: FormCardProps = { form, setForm, categorias, metodos, onSalvar: salvar, onCancelar: cancelar, salvando };
 
+  const calendario = (
+    <CalendarioMes
+      ano={ano}
+      mes={MES_REF}
+      contas={contasAtivasMesAtual}
+      pagamento={c => pagamentos[c.id]?.[MES_REF]}
+      toggling={toggling}
+      onToggle={c => togglePago(c as ContaAgendada, MES_REF)}
+    />
+  );
+
   return (
     <div className="space-y-5">
 
@@ -829,7 +841,9 @@ export default function PaymentCalendar() {
               </div>
             </div>
 
-            {/* Coluna direita: tabela */}
+            {/* Coluna direita: calendário do mês + tabela */}
+            <div className="space-y-5 min-w-0">
+            {contasAtivasMesAtual.length > 0 && calendario}
             <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700/60">
               <table className="w-full border-collapse text-sm" style={{ minWidth: 600 }}>
                 <thead>
@@ -958,6 +972,7 @@ export default function PaymentCalendar() {
                 </tbody>
               </table>
             </div>
+            </div>
           </div>
           )}
 
@@ -991,6 +1006,7 @@ export default function PaymentCalendar() {
                 </p>
               </div>
             </div>
+            {contasAtivasMesAtual.length > 0 && calendario}
             {todasPendentes.length === 0 && pagas.length === 0 && (
               <p className="text-center py-6 text-zinc-400 dark:text-zinc-500 text-sm">Nenhuma conta neste mês</p>
             )}
