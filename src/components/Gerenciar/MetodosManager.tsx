@@ -179,7 +179,7 @@ export default function MetodosManager() {
   async function sincronizarFaturaConta(cartaoId: string, nome: string, diaVencimento: number | null) {
     const { data: existente } = await supabase
       .from('contas_agendadas')
-      .select('id, ativo, ano_inicio, mes_inicio')
+      .select('id, ativo, ano_inicio, mes_inicio, dia_vencimento')
       .eq('metodo_pagamento_id', cartaoId)
       .eq('tipo', 'fatura_cartao')
       .maybeSingle();
@@ -187,10 +187,10 @@ export default function MetodosManager() {
     if (diaVencimento) {
       const { ano, mes } = primeiroVencimento(diaVencimento);
       const atual = mesAtual();
-      // Fatura que já começou guarda o início; nova, reativada ou ainda por começar
-      // segue o dia de vencimento (corrigir o dia logo após cadastrar não gera "em atraso").
-      const manterInicio = existente?.ativo
-        && existente.ano_inicio * 12 + existente.mes_inicio < atual.ano * 12 + atual.mes;
+      // Fatura nova ou reativada começa no primeiro vencimento. A que já existe só muda
+      // de início se o dia mudou e ela ainda não começou (corrigir o dia não gera "em atraso").
+      const manterInicio = existente?.ativo && (existente.dia_vencimento === diaVencimento
+        || existente.ano_inicio * 12 + existente.mes_inicio < atual.ano * 12 + atual.mes);
       const contaPayload = {
         nome: `Fatura ${nome}`,
         dia_vencimento: diaVencimento,

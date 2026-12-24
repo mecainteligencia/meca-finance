@@ -9,6 +9,7 @@ import {
   type DadosProjecao, type ContaProjecao, type RecorrenteProjecao,
 } from '@/lib/projecao';
 import { ehTransferenciaInterna, ehPagamentoFatura } from '@/lib/contasInternas';
+import { parcelaAtiva } from '@/lib/dateUtils';
 import type { MetodoPagamento } from '@/types';
 
 /** Um item do bloco de ajuda: o que a linha é, e o que fazer para melhorá-la. */
@@ -94,6 +95,12 @@ export default function ProjecaoTable() {
       ((contas ?? []) as { categoria_id: string | null }[])
         .map(c => c.categoria_id).filter(Boolean) as string[],
     );
+    // Conta que só começa depois de agora: o que já saiu na categoria neste mês
+    // não está em "Contas a pagar" e não pode sumir da projeção.
+    const comContaNoMes = new Set(
+      ((contas ?? []) as (ContaProjecao & { categoria_id: string | null })[]).filter(c => parcelaAtiva(c, ano, mes))
+        .map(c => c.categoria_id).filter(Boolean) as string[],
+    );
 
     const parcelasPorMes = new Map<string, number>();
     const outrosPorMes = new Map<string, number>();
@@ -131,7 +138,10 @@ export default function ProjecaoTable() {
         continue;
       }
       // Fora do cartão e fora do que já tem conta cadastrada = "outros gastos".
-      if (t.categoria_id && categoriasComConta.has(t.categoria_id)) continue;
+      if (t.categoria_id && categoriasComConta.has(t.categoria_id)) {
+        if (absoluto === atual && !comContaNoMes.has(t.categoria_id)) jaGastoNoMes += abs;
+        continue;
+      }
       if (passado) outrosPorMes.set(k, (outrosPorMes.get(k) ?? 0) + abs);
       else if (absoluto === atual) jaGastoNoMes += abs;
     }
