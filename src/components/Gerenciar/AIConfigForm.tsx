@@ -38,13 +38,17 @@ const PRESETS: Preset[] = [
     id: 'openrouter',
     label: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
+    // openrouter/free escolhe a cada pedido um modelo grátis que esteja no ar e saiba o que o pedido
+    // precisa (inclusive ler imagem): a lista de grátis muda e assim ninguém fica com modelo tirado do ar.
     modelos: [
-      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (grátis) ⭐' },
+      { id: 'openrouter/free', label: 'Roteador grátis (escolhe sozinho) ⭐' },
+      { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (grátis)' },
       { id: 'qwen/qwen3-next-80b-a3b-instruct:free', label: 'Qwen3 80B Instruct (grátis)' },
       { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B (grátis, serve texto e imagem)' },
     ],
     modelosVisao: [
-      { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B (grátis, lê imagens) ⭐' },
+      { id: 'openrouter/free', label: 'Roteador grátis (escolhe sozinho) ⭐' },
+      { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B (grátis, lê imagens)' },
       { id: 'nvidia/nemotron-nano-12b-v2-vl:free', label: 'Nemotron Nano VL (grátis, rápido)' },
       { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (pago, melhor leitura)' },
     ],
