@@ -10,7 +10,7 @@ import { setMostrarEmojisCache } from '@/lib/emojis';
 import { confirmar } from '@/components/ui/confirmar';
 
 const PADRAO = {
-  nomeSistema: 'Financeiro',
+  nomeSistema: 'Meca Finance',
   nomePessoa1: 'Pessoa 1',
   nomePessoa2: 'Pessoa 2',
   membros: MEMBROS_PADRAO.join(', '),
@@ -200,7 +200,7 @@ export default function PersonalizacaoForm() {
           <input
             type="text"
             className="input"
-            placeholder="Financeiro"
+            placeholder="Meca Finance"
             value={nomeSistema}
             onChange={e => setNomeSistema(e.target.value)}
           />

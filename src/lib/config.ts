@@ -24,7 +24,7 @@ export async function getGeneralConfig(): Promise<GeneralConfig> {
   }
 
   return {
-    nomeSistema: map['nome_sistema'] ?? 'Financeiro',
+    nomeSistema: map['nome_sistema'] || 'Meca Finance',
     nomePessoa1: map['nome_pessoa_1'] ?? 'Pessoa 1',
     nomePessoa2: map['nome_pessoa_2'] ?? 'Pessoa 2',
     iconeAppBase64: map['icone_app_base64'] ?? '',

@@ -52,7 +52,7 @@ export default function Sidebar() {
         .then(({ data }) => {
           const cfg = Object.fromEntries((data ?? []).map(r => [r.chave, r.valor as string | null]));
           setPersonalizacaoCache({
-            nomeSistema: cfg.nome_sistema || 'Financeiro',
+            nomeSistema: cfg.nome_sistema || 'Meca Finance',
             nomePessoa1: cfg.nome_pessoa_1 || 'Pessoa 1',
             nomePessoa2: cfg.nome_pessoa_2 || 'Pessoa 2',
             iconeAppBase64: cfg.icone_app_base64 || '',

@@ -16,16 +16,17 @@ const FUNDO = '#131316';
 // o logo não aparecia na aba. O `?v=` com a data do upload muda a URL a cada troca,
 // que é o que faz o favicon novo ser buscado.
 export async function generateMetadata(): Promise<Metadata> {
-  const { iconeVersao } = await getGeneralConfig();
+  const { nomeSistema, iconeVersao } = await getGeneralConfig();
   const icone = iconeVersao ? `/api/app-icon?v=${iconeVersao}` : '/api/app-icon';
 
   return {
-    title: 'Financeiro Familiar',
+    // A aba e o nome no iPhone seguem o nome do sistema escolhido em Configurações.
+    title: nomeSistema,
     description: 'Controle financeiro familiar inteligente',
     appleWebApp: {
       capable: true,
       statusBarStyle: 'black-translucent',
-      title: 'Financeiro',
+      title: nomeSistema,
       // Sem tela de abertura, o iPhone mostra branco enquanto recarrega o app que
       // ficou um tempo fechado (o sistema o tira da memória).
       startupImage: TELAS_IPHONE.map(([w, h, d]) => ({
