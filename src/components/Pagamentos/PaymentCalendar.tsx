@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect } from 'react';
 import { Plus, Loader2, Pencil, Trash2, X, Check, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CreditCard } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { formatarMoeda, parcelaAtiva, labelParcela, primeiroVencimento } from '@/lib/dateUtils';
+import { formatarMoeda, parcelaAtiva, parcelaEncerrada, labelParcela, primeiroVencimento } from '@/lib/dateUtils';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
 import type { Categoria, MetodoPagamento } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
@@ -556,7 +556,10 @@ export default function PaymentCalendar() {
   const contasAtivasMesAtual = contas.filter(ativaNoMesAtual);
   const naoPagas = contasAtivasMesAtual.filter(c => !isPago(c));
   const pagas    = contasAtivasMesAtual.filter(c => isPago(c));
-  const contasInativasMesAtual = contas.filter(c => !ativaNoMesAtual(c));
+  // Parcelamento que já passou da última parcela não é pendência: vai para "Encerradas".
+  const encerrada = (c: ContaAgendada) => parcelaEncerrada(c, ano, MES_REF);
+  const encerradas = contas.filter(encerrada);
+  const contasInativasMesAtual = contas.filter(c => !ativaNoMesAtual(c) && !encerrada(c));
 
   const fixasNaoPagas     = [...naoPagas.filter(c => c.tipo === 'fixo'),     ...contasInativasMesAtual.filter(c => c.tipo === 'fixo')];
   const variaveisNaoPagas = [...naoPagas.filter(c => c.tipo === 'variavel'), ...contasInativasMesAtual.filter(c => c.tipo === 'variavel')];
@@ -978,6 +981,21 @@ export default function PaymentCalendar() {
                             : <Fragment key={c.id}>{ContaRow({ conta: c, dimmed: true })}</Fragment>
                           )}
                         </>
+                      )}
+                    </>
+                  )}
+                  {encerradas.length > 0 && (
+                    <>
+                      <tr className="bg-zinc-100/60 dark:bg-zinc-800/40 border-b border-zinc-200/60 dark:border-zinc-700/40">
+                        <td colSpan={numCols}
+                          className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest
+                                     text-zinc-500 dark:text-zinc-400">
+                          Parcelas encerradas — {encerradas.length}
+                        </td>
+                      </tr>
+                      {encerradas.map(c => editando === c.id
+                        ? <tr key={c.id}><td colSpan={numCols} className="p-3"><FormCard {...formProps} /></td></tr>
+                        : <Fragment key={c.id}>{ContaRow({ conta: c })}</Fragment>
                       )}
                     </>
                   )}

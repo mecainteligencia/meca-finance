@@ -130,6 +130,11 @@ export function parcelaAtiva(c: Parcelamento, ano: number, mes: number): boolean
   return atual >= inicio && (!c.total_parcelas || atual < inicio + c.total_parcelas);
 }
 
+/** Parcelamento que já passou da última parcela naquele mês. */
+export function parcelaEncerrada(c: Parcelamento, ano: number, mes: number): boolean {
+  return !!c.total_parcelas && mesAbsoluto(ano, mes) >= mesAbsoluto(c.ano_inicio, c.mes_inicio) + c.total_parcelas;
+}
+
 /** Mês do primeiro vencimento a partir de hoje: se o dia já passou, o mês seguinte.
  * Conta nova começa aí, para não nascer "em atraso". */
 export function primeiroVencimento(dia: number): { ano: number; mes: number } {

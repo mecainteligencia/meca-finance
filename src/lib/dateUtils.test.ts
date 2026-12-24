@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   addMonthsISO, calcularDataFatura, dataFaturaDe, dataPlausivel, isoData,
-  labelParcela, mesAtual, mesCompetencia, parcelaAtiva, primeiroVencimento,
+  labelParcela, mesAtual, mesCompetencia, parcelaAtiva, parcelaEncerrada, primeiroVencimento,
 } from './dateUtils';
 
 const fatura = (iso: string, fecha: number) => {
@@ -84,6 +84,12 @@ describe('parcelaAtiva e labelParcela', () => {
     expect(parcelaAtiva({ ...conta, total_parcelas: null }, 2030, 1)).toBe(true);
     expect(parcelaAtiva({ ...conta, total_parcelas: null }, 2026, 10)).toBe(false);
     expect(labelParcela({ ...conta, total_parcelas: null }, 2030, 1)).toBeNull();
+  });
+  it('encerrada só depois da última parcela; repetida nunca encerra', () => {
+    expect(parcelaEncerrada(conta, 2027, 1)).toBe(false);
+    expect(parcelaEncerrada(conta, 2027, 2)).toBe(true);
+    expect(parcelaEncerrada(conta, 2026, 10)).toBe(false);
+    expect(parcelaEncerrada({ ...conta, total_parcelas: null }, 2030, 1)).toBe(false);
   });
   it('rótulo da parcela do mês', () => {
     expect(labelParcela(conta, 2026, 12)).toBe('2/3x');
