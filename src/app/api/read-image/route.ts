@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { erroIA404 } from '@/lib/erro-ia';
 import { ehTransferenciaInterna } from '@/lib/contasInternas';
@@ -61,7 +61,7 @@ Regras:
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model: MODEL_VISAO,
-        max_tokens: 1024,
+        max_tokens: limiteResposta(MODEL_VISAO, 1024),
         temperature: 0,
         messages: [
           { role: 'system', content: sistemaMsg },

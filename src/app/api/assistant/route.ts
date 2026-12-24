@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, getGeneralConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, getGeneralConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { getTermosTransferencia } from '@/lib/termos-transferencia';
 import { extrairJson } from '@/lib/extrair-json';
@@ -240,7 +240,7 @@ ${contasInternas.length ? `- CONTAS PRÓPRIAS DO USUÁRIO: ${contasInternas.join
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 2000,
+        max_tokens: limiteResposta(model, 2000),
         temperature: 0.2,
         messages: [{ role: 'system', content: systemPrompt }, ...mensagens],
       }),

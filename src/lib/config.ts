@@ -39,6 +39,14 @@ export interface AIConfig {
   modelVisao: string;  // visão: leitura de fotos/comprovantes/cupons
 }
 
+/** Limite de resposta. Quase todo modelo grátis do OpenRouter pensa antes de responder
+ * e gasta esse limite pensando: neles vai folga (todos aceitam 8192). Nos outros fica
+ * o número pedido: modelo com teto menor recusa o pedido, e modelo pago reserva
+ * crédito pelo limite. */
+export function limiteResposta(model: string, n: number): number {
+  return model === 'openrouter/free' || model.endsWith(':free') ? Math.max(n, 8192) : n;
+}
+
 /** Monta os headers corretos dependendo do provedor */
 export function buildAIHeaders(apiKey: string, baseUrl: string): Record<string, string> {
   const headers: Record<string, string> = {

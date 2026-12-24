@@ -1,6 +1,6 @@
 import { supabaseAdmin } from './supabase-admin';
 import { buscarTudo } from './supabase';
-import { getAIConfig, buildAIHeaders } from './config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from './config';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -99,7 +99,7 @@ async function fraseDaIA(numeros: string): Promise<string | null> {
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 2000,
+        max_tokens: limiteResposta(model, 2000),
         temperature: 0.4,
         messages: [{
           role: 'user',

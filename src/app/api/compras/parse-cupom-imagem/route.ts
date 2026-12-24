@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { erroIA404 } from '@/lib/erro-ia';
 import type { NfceParseResult } from '@/types';
@@ -62,7 +62,7 @@ Regras:
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model: modelVisao || 'gemini-2.5-flash',
-        max_tokens: 4096,
+        max_tokens: limiteResposta(modelVisao || '', 4096),
         temperature: 0,
         messages: [
           { role: 'system', content: sistemaMsg },

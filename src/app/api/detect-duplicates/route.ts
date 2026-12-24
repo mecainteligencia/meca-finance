@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { extrairJson } from '@/lib/extrair-json';
 
@@ -59,7 +59,7 @@ Se não houver suspeitos, retorne: {"suspeitos": []}`;
         model,
         // Precisa caber um lote inteiro de pares na resposta (indice + motivo por par).
         // Com 400 a resposta truncava e suspeitas eram silenciosamente perdidas.
-        max_tokens: 1500,
+        max_tokens: limiteResposta(model, 1500),
         temperature: 0.0,
         messages: [
           {

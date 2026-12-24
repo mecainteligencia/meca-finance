@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { erroIA404 } from '@/lib/erro-ia';
 
@@ -19,7 +19,8 @@ export async function POST(req: NextRequest) {
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 10,
+        // Modelo que pensa gasta o limite pensando: 10 tokens devolviam resposta vazia.
+        max_tokens: limiteResposta(model, 1024),
         messages: [{ role: 'user', content: 'Responda apenas: OK' }],
       }),
     });
@@ -41,8 +42,11 @@ export async function POST(req: NextRequest) {
     }
 
     const data = await response.json();
-    const texto = data.choices?.[0]?.message?.content ?? '';
-    return NextResponse.json({ ok: true, modelo: model, resposta: texto.trim() });
+    const texto = (data.choices?.[0]?.message?.content ?? '').trim();
+    if (!texto) {
+      return NextResponse.json({ ok: false, error: `O modelo "${model}" não respondeu nada. Tente de novo; se repetir, escolha outro modelo.` }, { status: 200 });
+    }
+    return NextResponse.json({ ok: true, modelo: model, resposta: texto });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : 'Erro de rede — verifique a Base URL.' },

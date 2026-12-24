@@ -1,5 +1,5 @@
 import { supabaseAdmin } from './supabase-admin';
-import { getAIConfig, buildAIHeaders } from './config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from './config';
 import { detectarParcela, normalizarTexto } from './csvImport';
 import { dataFaturaDe, hojeISO, parcelaAtiva } from './dateUtils';
 import { extrairJson } from './extrair-json';
@@ -147,7 +147,7 @@ async function sugerirCategoriasPorIA(
       body: JSON.stringify({
         model: ai.model,
         temperature: 0,
-        max_tokens: 1024,
+        max_tokens: limiteResposta(ai.model, 1024),
         messages: [
           {
             role: 'system',
@@ -160,18 +160,20 @@ async function sugerirCategoriasPorIA(
         ],
       }),
     });
-    if (!res.ok) return mapa;
+    if (!res.ok) { console.error('categorizar por IA:', res.status); return mapa; }
     const json = await res.json();
     const texto = json?.choices?.[0]?.message?.content ?? '';
     const parsed = extrairJson<{ sugestoes?: { i: number; categoria_id?: string }[] }>(texto);
+    if (!parsed) console.error('categorizar por IA: resposta sem JSON', json?.choices?.[0]?.finish_reason);
     for (const s of parsed?.sugestoes ?? []) {
       const item = lote[s.i];
       if (item && s.categoria_id && catIds.has(s.categoria_id)) {
         mapa.set(item.norm, s.categoria_id);
       }
     }
-  } catch {
+  } catch (e) {
     // IA é opcional: se falhar, grava com categoria_id = null.
+    console.error('categorizar por IA:', e);
   }
   return mapa;
 }

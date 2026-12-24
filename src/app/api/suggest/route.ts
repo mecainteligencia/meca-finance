@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { normalizar } from '@/lib/recorrentes';
 
@@ -142,7 +142,7 @@ Retorne APENAS um array JSON sem markdown, onde cada objeto tem "i" (índice da 
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: Math.max(1024, descricoes.length * 120),
+        max_tokens: limiteResposta(model, Math.max(1024, descricoes.length * 120)),
         temperature: 0,
         messages: [
           {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig, buildAIHeaders } from '@/lib/config';
+import { getAIConfig, buildAIHeaders, limiteResposta } from '@/lib/config';
 import { requireAuth } from '@/lib/api-auth';
 import { extrairJson } from '@/lib/extrair-json';
 
@@ -42,7 +42,7 @@ Responda SOMENTE com JSON válido:
       headers: buildAIHeaders(apiKey, baseUrl),
       body: JSON.stringify({
         model,
-        max_tokens: 2000,
+        max_tokens: limiteResposta(model, 2000),
         temperature: 0.1,
         messages: [
           {
