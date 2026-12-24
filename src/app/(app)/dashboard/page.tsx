@@ -13,7 +13,7 @@ import AnnualTable from '@/components/Dashboard/AnnualTable';
 import ProjecaoTable from '@/components/Dashboard/ProjecaoTable';
 import TransactionModal from '@/components/TransactionForm/TransactionModal';
 import { supabase } from '@/lib/supabase';
-import { mesAtual, formatarMoeda } from '@/lib/dateUtils';
+import { mesAtual, formatarMoeda, formatarData } from '@/lib/dateUtils';
 import type { Transacao, Categoria, MetodoPagamento, ResumoDashboard, FiltroMes, OrigemReceita } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
 import { apagarTransacoes } from '@/lib/pagamentos';
@@ -379,7 +379,7 @@ export default function DashboardPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-zinc-900 dark:text-white truncate">{t.descricao}</p>
                       <p className="text-xs text-zinc-400 dark:text-[#888] mt-0.5">
-                        {t.categorias?.nome ?? 'Sem categoria'} · {t.data_transacao.slice(5).replace('-', '/')}
+                        {t.categorias?.nome ?? 'Sem categoria'} · {formatarData(t.data_transacao).slice(0, 5)}
                       </p>
                     </div>
                     <span className={`text-sm font-semibold tabular-nums shrink-0 ${isFatPag ? 'text-zinc-400 dark:text-zinc-500' : t.valor > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-900 dark:text-white'}`}>
