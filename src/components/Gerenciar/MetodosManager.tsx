@@ -5,7 +5,7 @@ import { Plus, CreditCard, Wallet, Pencil, Trash2, Check, X, Loader2 } from 'luc
 import { supabase, buscarTudo } from '@/lib/supabase';
 import type { MetodoPagamento, TipoPagamento } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
-import { formatarMoeda, hojeISO } from '@/lib/dateUtils';
+import { formatarMoeda, hojeISO, mesAtual, primeiroVencimento } from '@/lib/dateUtils';
 
 interface FormState {
   nome: string;
@@ -179,12 +179,18 @@ export default function MetodosManager() {
   async function sincronizarFaturaConta(cartaoId: string, nome: string, diaVencimento: number | null) {
     const { data: existente } = await supabase
       .from('contas_agendadas')
-      .select('id')
+      .select('id, ativo, ano_inicio, mes_inicio')
       .eq('metodo_pagamento_id', cartaoId)
       .eq('tipo', 'fatura_cartao')
       .maybeSingle();
 
     if (diaVencimento) {
+      const { ano, mes } = primeiroVencimento(diaVencimento);
+      const atual = mesAtual();
+      // Fatura que já começou guarda o início; nova, reativada ou ainda por começar
+      // segue o dia de vencimento (corrigir o dia logo após cadastrar não gera "em atraso").
+      const manterInicio = existente?.ativo
+        && existente.ano_inicio * 12 + existente.mes_inicio < atual.ano * 12 + atual.mes;
       const contaPayload = {
         nome: `Fatura ${nome}`,
         dia_vencimento: diaVencimento,
@@ -194,7 +200,7 @@ export default function MetodosManager() {
         valor_previsto: null,
         categoria_id: null,
         total_parcelas: null,
-        mes_inicio: 1,
+        ...(manterInicio ? {} : { ano_inicio: ano, mes_inicio: mes }),
       };
       if (existente) {
         await supabase.from('contas_agendadas').update(contaPayload).eq('id', existente.id);

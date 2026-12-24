@@ -555,8 +555,8 @@ begin
        where ativo and tipo <> 'fatura_cartao' and categoria_id = new.categoria_id) <> 1
      or c.valor_previsto is null
      or abs(new.valor) not between c.valor_previsto * 0.8 and c.valor_previsto * 1.2
-     or (c.total_parcelas is not null and a * 12 + m not between
-         c.ano_inicio * 12 + c.mes_inicio and c.ano_inicio * 12 + c.mes_inicio + c.total_parcelas - 1) then
+     or a * 12 + m < c.ano_inicio * 12 + c.mes_inicio
+     or (c.total_parcelas is not null and a * 12 + m >= c.ano_inicio * 12 + c.mes_inicio + c.total_parcelas) then
     return new;
   end if;
   insert into public.pagamentos_mensais (conta_id, ano, mes, pago, valor_pago, pago_em)
@@ -678,6 +678,19 @@ select cron.schedule(
   $cron$
 );
 
+-- v11: o mês de início passou a valer também para contas que repetem todo mês.
+-- Uma vez só: conta repetida com pagamento marcado antes do início recua o início
+-- até esse pagamento, para o histórico não sumir da tela.
+do $$ begin
+  if coalesce((select valor from configuracoes where chave = 'schema_versao'), '0')::int < 11 then
+    update contas_agendadas c set ano_inicio = p.ini / 12, mes_inicio = p.ini % 12 + 1
+      from (select conta_id, min(ano * 12 + mes - 1) as ini from pagamentos_mensais
+             where pago group by conta_id) p
+     where p.conta_id = c.id and c.total_parcelas is null
+       and p.ini < c.ano_inicio * 12 + c.mes_inicio - 1;
+  end if;
+end $$;
+
 -- ============================================================
 -- CADASTRO FECHADO DENTRO DO BANCO
 -- Projeto novo do Supabase aceita cadastro direto pela API com a chave pública
@@ -752,5 +765,5 @@ on conflict (chave) do update set valor = excluded.valor, updated_at = now();
 -- mostra o aviso "rode o schema.sql".
 -- ============================================================
 
-insert into configuracoes (chave, valor) values ('schema_versao', '10')
+insert into configuracoes (chave, valor) values ('schema_versao', '11')
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();

@@ -1,7 +1,7 @@
 import { supabaseAdmin } from './supabase-admin';
 import { getAIConfig, buildAIHeaders } from './config';
 import { detectarParcela, normalizarTexto } from './csvImport';
-import { dataFaturaDe, hojeISO } from './dateUtils';
+import { dataFaturaDe, hojeISO, parcelaAtiva } from './dateUtils';
 import { extrairJson } from './extrair-json';
 import {
   PluggyApiError,
@@ -190,7 +190,8 @@ async function marcarFaturaPaga(
   dataPagamento: string,
   valor: number,
 ) {
-  const { data: conta } = await supabaseAdmin.from('contas_agendadas').select('id')
+  const { data: conta } = await supabaseAdmin.from('contas_agendadas')
+    .select('id, ano_inicio, mes_inicio, total_parcelas')
     .eq('tipo', 'fatura_cartao').eq('ativo', true).eq('metodo_pagamento_id', metodo.id)
     .limit(1).maybeSingle();
   if (!conta) return;
@@ -198,6 +199,7 @@ async function marcarFaturaPaga(
   // cairia é a fatura que acabou de fechar. Sem dia de fechamento, o mês do pagamento.
   const [a, m] = dataFaturaDe(dataPagamento, metodo).split('-').map(Number);
   const [ano, mes] = !metodo.dia_fechamento ? [a, m] : m === 1 ? [a - 1, 12] : [a, m - 1];
+  if (!parcelaAtiva(conta, ano, mes)) return; // fatura de antes do cartão entrar no app
   const { data: pg } = await supabaseAdmin.from('pagamentos_mensais').select('id, pago')
     .eq('conta_id', conta.id).eq('ano', ano).eq('mes', mes).maybeSingle();
   if (pg?.pago) return;

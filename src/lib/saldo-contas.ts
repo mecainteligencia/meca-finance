@@ -57,7 +57,7 @@ export interface CartaoNaoPago { nome: string; valor: number }
 export async function buscarCartaoNaoPago(): Promise<CartaoNaoPago[]> {
   const [{ data: cartoes }, { data: contas }] = await Promise.all([
     supabase.from('metodos_pagamento').select('id, nome, tipo, dia_fechamento').eq('tipo', 'cartao_credito'),
-    supabase.from('contas_agendadas').select('id, metodo_pagamento_id').eq('tipo', 'fatura_cartao').eq('ativo', true),
+    supabase.from('contas_agendadas').select('id, metodo_pagamento_id, ano_inicio, mes_inicio').eq('tipo', 'fatura_cartao').eq('ativo', true),
   ]);
   if (!cartoes?.length) return [];
 
@@ -88,12 +88,15 @@ export async function buscarCartaoNaoPago(): Promise<CartaoNaoPago[]> {
       .order('id')
       .range(de, ate)),
   ]);
+  // Fatura que venceu antes de o cartão entrar no app já foi paga lá fora.
+  const inicio = new Map((contas ?? []).map(c => [c.metodo_pagamento_id as string, c.ano_inicio * 12 + c.mes_inicio - 1]));
   const pago = new Set((pagos ?? []).map(p => `${contaDoCartao.get(p.conta_id)}|${p.ano * 12 + p.mes - 1}`));
 
   const soma: Record<string, number> = {};
   for (const t of tx ?? []) {
     const m = mesIdx(t.data_fatura);
-    if (!meses.get(t.metodo_pagamento_id)?.includes(m) || pago.has(`${t.metodo_pagamento_id}|${m}`)) continue;
+    if (!meses.get(t.metodo_pagamento_id)?.includes(m) || pago.has(`${t.metodo_pagamento_id}|${m}`)
+      || m < (inicio.get(t.metodo_pagamento_id) ?? 0)) continue;
     soma[t.metodo_pagamento_id] = (soma[t.metodo_pagamento_id] ?? 0) - Number(t.valor);
   }
   return cartoes.filter(c => soma[c.id] > 0).map(c => ({ nome: c.nome, valor: soma[c.id] }))

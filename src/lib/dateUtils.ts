@@ -123,12 +123,19 @@ export interface Parcelamento {
 // ordem e um parcelamento nunca consegue atravessar a virada do ano.
 const mesAbsoluto = (ano: number, mes: number) => ano * 12 + mes;
 
-/** Sem total_parcelas a conta é recorrente e vale sempre. */
+/** Vale do mês de início em diante; sem total_parcelas a conta repete todo mês. */
 export function parcelaAtiva(c: Parcelamento, ano: number, mes: number): boolean {
-  if (!c.total_parcelas) return true;
   const inicio = mesAbsoluto(c.ano_inicio, c.mes_inicio);
   const atual = mesAbsoluto(ano, mes);
-  return atual >= inicio && atual <= inicio + c.total_parcelas - 1;
+  return atual >= inicio && (!c.total_parcelas || atual < inicio + c.total_parcelas);
+}
+
+/** Mês do primeiro vencimento a partir de hoje: se o dia já passou, o mês seguinte.
+ * Conta nova começa aí, para não nascer "em atraso". */
+export function primeiroVencimento(dia: number): { ano: number; mes: number } {
+  const [ano, mes, hoje] = hojeISO().split('-').map(Number);
+  if (dia >= hoje) return { ano, mes };
+  return mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 };
 }
 
 /** "3/12x" para a parcela daquele mês, ou null se cair fora da janela. */

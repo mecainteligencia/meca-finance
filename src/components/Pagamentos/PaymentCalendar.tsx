@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect } from 'react';
 import { Plus, Loader2, Pencil, Trash2, X, Check, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CreditCard } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { formatarMoeda, parcelaAtiva, labelParcela } from '@/lib/dateUtils';
+import { formatarMoeda, parcelaAtiva, labelParcela, primeiroVencimento } from '@/lib/dateUtils';
 import { useMostrarEmojis, rotuloCategoria } from '@/lib/emojis';
 import type { Categoria, MetodoPagamento } from '@/types';
 import { confirmar, falhou } from '@/components/ui/confirmar';
@@ -52,6 +52,8 @@ interface FormConta {
   total_parcelas: string;
   mes_inicio: string;
   ano_inicio: string;
+  /** A pessoa escolheu o início: o dia de vencimento não o troca mais. */
+  inicioManual?: boolean;
 }
 
 const VAZIO: FormConta = {
@@ -231,7 +233,7 @@ function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, sa
         <div className="flex-1">
           <label className="label">Mês de início</label>
           <select className="input" value={form.mes_inicio}
-            onChange={e => setForm(f => ({ ...f, mes_inicio: e.target.value }))}>
+            onChange={e => setForm(f => ({ ...f, mes_inicio: e.target.value, inicioManual: true }))}>
             {MESES_NOME.map((nome, i) => (
               <option key={i + 1} value={i + 1}>{nome}</option>
             ))}
@@ -240,16 +242,16 @@ function FormCard({ form, setForm, categorias, metodos, onSalvar, onCancelar, sa
         <div className="w-28">
           <label className="label">Ano</label>
           <select className="input" value={form.ano_inicio}
-            onChange={e => setForm(f => ({ ...f, ano_inicio: e.target.value }))}>
+            onChange={e => setForm(f => ({ ...f, ano_inicio: e.target.value, inicioManual: true }))}>
             {ANOS.map(a => <option key={a} value={a}>{a}</option>)}
           </select>
         </div>
         <div className="w-32">
           <label className="label">Parcelas</label>
           <input type="number" min="1" max="360" className="input"
-            placeholder="Até dez/ano" value={form.total_parcelas}
+            placeholder="Todo mês" value={form.total_parcelas}
             onChange={e => setForm(f => ({ ...f, total_parcelas: e.target.value }))} />
-          <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1">Vazio = até o final do ano</p>
+          <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1">Vazio = todo mês</p>
         </div>
       </div>
 
@@ -311,6 +313,12 @@ export default function PaymentCalendar() {
   useEffect(() => { carregar(); }, []);
   // Trocar de ano só muda as marcações; as contas em si não dependem do ano.
   useEffect(() => { if (contas.length) carregarPagamentos(contas); }, [ano]);
+  // Conta nova começa no primeiro vencimento que ainda não passou; dá para trocar depois.
+  useEffect(() => {
+    if (editando !== 'novo' || form.inicioManual || !form.dia_vencimento) return;
+    const { ano, mes } = primeiroVencimento(Number(form.dia_vencimento));
+    setForm(f => ({ ...f, mes_inicio: String(mes), ano_inicio: String(ano) }));
+  }, [editando, form.dia_vencimento]);
   // Lido depois da montagem, não no useState, senão o servidor e o cliente
   // renderizam grades diferentes e o React reclama de hidratação.
   useEffect(() => {
@@ -345,17 +353,21 @@ export default function PaymentCalendar() {
     if (!semFatura.length) return;
 
     await supabase.from('contas_agendadas').insert(
-      semFatura.map(c => ({
-        nome: `Fatura ${c.nome}`,
-        dia_vencimento: c.dia_vencimento,
-        tipo: 'fatura_cartao',
-        metodo_pagamento_id: c.id,
-        ativo: true,
-        valor_previsto: null,
-        categoria_id: null,
-        total_parcelas: null,
-        mes_inicio: 1,
-      }))
+      semFatura.map(c => {
+        const { ano, mes } = primeiroVencimento(c.dia_vencimento);
+        return {
+          nome: `Fatura ${c.nome}`,
+          dia_vencimento: c.dia_vencimento,
+          tipo: 'fatura_cartao',
+          metodo_pagamento_id: c.id,
+          ativo: true,
+          valor_previsto: null,
+          categoria_id: null,
+          total_parcelas: null,
+          ano_inicio: ano,
+          mes_inicio: mes,
+        };
+      })
     );
   }
 
@@ -1050,7 +1062,7 @@ export default function PaymentCalendar() {
                         </div>
                         <p className="text-xs text-zinc-400 dark:text-zinc-400 mt-0.5">
                           {isUpcoming
-                            ? `A partir de ${MESES_ABREV[(conta.mes_inicio ?? 1) - 1]} · Dia ${conta.dia_vencimento}`
+                            ? `A partir de ${MESES_ABREV[conta.mes_inicio - 1]}${conta.ano_inicio !== ano ? `/${conta.ano_inicio}` : ''} · Dia ${conta.dia_vencimento}`
                             : `Vence dia ${conta.dia_vencimento}`}
                           {!isUpcoming && labelParcela(conta, ano, MES_REF) && <span className="ml-1.5 text-primary font-semibold">{labelParcela(conta, ano, MES_REF)}</span>}
                         </p>

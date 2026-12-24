@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   addMonthsISO, calcularDataFatura, dataFaturaDe, dataPlausivel, isoData,
-  labelParcela, mesAtual, mesCompetencia, parcelaAtiva,
+  labelParcela, mesAtual, mesCompetencia, parcelaAtiva, primeiroVencimento,
 } from './dateUtils';
 
 const fatura = (iso: string, fecha: number) => {
@@ -80,8 +80,9 @@ describe('parcelaAtiva e labelParcela', () => {
     expect(parcelaAtiva(conta, 2027, 1)).toBe(true);
     expect(parcelaAtiva(conta, 2027, 2)).toBe(false);
   });
-  it('sem total de parcelas é recorrente e vale sempre', () => {
+  it('sem total de parcelas repete do início em diante', () => {
     expect(parcelaAtiva({ ...conta, total_parcelas: null }, 2030, 1)).toBe(true);
+    expect(parcelaAtiva({ ...conta, total_parcelas: null }, 2026, 10)).toBe(false);
     expect(labelParcela({ ...conta, total_parcelas: null }, 2030, 1)).toBeNull();
   });
   it('rótulo da parcela do mês', () => {
@@ -107,5 +108,17 @@ describe('datas no fuso de São Paulo', () => {
     expect(dataPlausivel('2024-12-20')).toBe(false);
     expect(dataPlausivel('2027-03-01')).toBe(false);
     expect(dataPlausivel('20/12/2026')).toBe(false);
+  });
+
+  it('primeiroVencimento: dia já passado vai para o mês seguinte, virando o ano', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-01T01:00:00Z')); // 31/12/2026 em São Paulo
+    expect(primeiroVencimento(31)).toEqual({ ano: 2026, mes: 12 });
+    expect(primeiroVencimento(7)).toEqual({ ano: 2027, mes: 1 });
+    vi.setSystemTime(new Date('2026-12-24T15:00:00Z'));
+    expect(primeiroVencimento(24)).toEqual({ ano: 2026, mes: 12 });
+    expect(primeiroVencimento(7)).toEqual({ ano: 2027, mes: 1 });
+    vi.setSystemTime(new Date('2026-06-24T15:00:00Z'));
+    expect(primeiroVencimento(7)).toEqual({ ano: 2026, mes: 7 });
   });
 });

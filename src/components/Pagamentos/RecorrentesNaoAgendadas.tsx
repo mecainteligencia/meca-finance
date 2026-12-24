@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { Sparkles, Plus, X, Loader2 } from 'lucide-react';
 import { supabase, buscarTudo } from '@/lib/supabase';
 import { falhou } from '@/components/ui/confirmar';
-import { formatarMoeda } from '@/lib/dateUtils';
+import { formatarMoeda, primeiroVencimento } from '@/lib/dateUtils';
 import { acharRecorrentes, normalizar, type Recorrente } from '@/lib/recorrentes';
 import type { Categoria, MetodoPagamento } from '@/types';
 
@@ -78,17 +78,19 @@ export default function RecorrentesNaoAgendadas({ contas, categorias, metodos, o
 
   async function cadastrar(r: Recorrente) {
     setSalvando(r.chave);
+    const dia = Number(r.ultimaData.slice(8, 10)) || 1;
+    const { ano, mes } = primeiroVencimento(dia);
     const erro = await falhou(await supabase.from('contas_agendadas').insert({
       nome: r.descricao,
       // Mensal, não por lançamento: a conta agendada representa o mês inteiro.
       valor_previsto: Number(r.mediaMensal.toFixed(2)),
-      dia_vencimento: Number(r.ultimaData.slice(8, 10)) || 1,
+      dia_vencimento: dia,
       categoria_id: categorias.find(c => c.nome === r.categoria)?.id ?? null,
       metodo_pagamento_id: metodos.find(m => m.nome === r.metodo)?.id ?? null,
       tipo: 'fixo',
       total_parcelas: null,
-      mes_inicio: new Date().getMonth() + 1,
-      ano_inicio: new Date().getFullYear(),
+      mes_inicio: mes,
+      ano_inicio: ano,
     }), 'cadastrar');
     setSalvando(null);
     if (!erro) onCadastrada();
