@@ -187,9 +187,16 @@ export default function MetodosManager() {
     if (diaVencimento) {
       const { ano, mes } = primeiroVencimento(diaVencimento);
       const atual = mesAtual();
-      // Fatura nova ou reativada começa no primeiro vencimento. A que já existe só muda
-      // de início se o dia mudou e ela ainda não começou (corrigir o dia não gera "em atraso").
-      const manterInicio = existente?.ativo && (existente.dia_vencimento === diaVencimento
+      const { count: pagas } = existente?.ativo
+        ? await supabase.from('pagamentos_mensais').select('id', { count: 'exact', head: true })
+            .eq('conta_id', existente.id).eq('pago', true)
+        : { count: 0 };
+      // Fatura nova ou reativada começa no primeiro vencimento (reativada com o início
+      // antigo mostraria em atraso os meses em que ficou desligada). A ativa guarda o
+      // início, a não ser que o dia mudou, ela não tem mês pago e ainda não começou:
+      // corrigir o dia logo após cadastrar não gera "em atraso".
+      const manterInicio = !!existente?.ativo && (!!pagas
+        || existente.dia_vencimento === diaVencimento
         || existente.ano_inicio * 12 + existente.mes_inicio < atual.ano * 12 + atual.mes);
       const contaPayload = {
         nome: `Fatura ${nome}`,

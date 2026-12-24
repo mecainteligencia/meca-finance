@@ -109,6 +109,7 @@ export default function ProjecaoTable() {
     // uso é ausência de dado, não um mês de gasto zero — incluí-lo derrubaria a média.
     const mesesComDados = new Set<string>();
     let jaGastoNoMes = 0;
+    let foraDaAgenda = 0;
     const atual = ano * 12 + mes;
 
     for (const t of (trans ?? []) as
@@ -139,7 +140,7 @@ export default function ProjecaoTable() {
       }
       // Fora do cartão e fora do que já tem conta cadastrada = "outros gastos".
       if (t.categoria_id && categoriasComConta.has(t.categoria_id)) {
-        if (absoluto === atual && !comContaNoMes.has(t.categoria_id)) jaGastoNoMes += abs;
+        if (absoluto === atual && !comContaNoMes.has(t.categoria_id)) foraDaAgenda += abs;
         continue;
       }
       if (passado) outrosPorMes.set(k, (outrosPorMes.get(k) ?? 0) + abs);
@@ -162,6 +163,7 @@ export default function ProjecaoTable() {
       contas: (contas ?? []) as ContaProjecao[],
       parcelasPorMes,
       jaGastoNoPrimeiroMes: jaGastoNoMes,
+      contasForaDaAgendaNoPrimeiroMes: foraDaAgenda,
       receitaMedia: mediaReceita,
     });
     setLoading(false);

@@ -89,6 +89,8 @@ export async function buscarCartaoNaoPago(): Promise<CartaoNaoPago[]> {
       .range(de, ate)),
   ]);
   // Fatura que venceu antes de o cartão entrar no app já foi paga lá fora.
+  // ponytail: cartão manual sem dia de fechamento põe a compra no mês dela; cadastrado
+  // depois do vencimento, as compras do mês só entram aqui no mês seguinte.
   const inicio = new Map((contas ?? []).map(c => [c.metodo_pagamento_id as string, c.ano_inicio * 12 + c.mes_inicio - 1]));
   const pago = new Set((pagos ?? []).map(p => `${contaDoCartao.get(p.conta_id)}|${p.ano * 12 + p.mes - 1}`));
 

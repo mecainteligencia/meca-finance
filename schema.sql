@@ -691,6 +691,27 @@ do $$ begin
   end if;
 end $$;
 
+-- v12: uma vez só, fatura de cartão que ainda tem o início automático antigo
+-- (janeiro do ano do cadastro) e nenhum mês pago avança o início até o primeiro
+-- vencimento depois do cadastro: deixa de nascer "em atraso". Início escolhido à
+-- mão no formulário não é tocado.
+do $$ begin
+  if coalesce((select valor from configuracoes where chave = 'schema_versao'), '0')::int < 12 then
+    update contas_agendadas c set ano_inicio = x.ini / 12, mes_inicio = x.ini % 12 + 1
+      from (select id, (extract(year from d) * 12 + extract(month from d) - 1
+                        + (dia_vencimento < extract(day from d))::int)::int as ini
+              from (select id, dia_vencimento,
+                           (created_at at time zone 'America/Sao_Paulo')::date as d
+                      from contas_agendadas) s) x
+     where x.id = c.id and c.total_parcelas is null and c.tipo = 'fatura_cartao'
+       and c.mes_inicio = 1 and c.ano_inicio = extract(year from c.created_at at time zone 'America/Sao_Paulo')
+       -- sem dia de fechamento a compra cai no mês dela: adiantar o início a tiraria do Livre
+       and exists (select 1 from metodos_pagamento m where m.id = c.metodo_pagamento_id and m.dia_fechamento is not null)
+       and x.ini > c.ano_inicio * 12 + c.mes_inicio - 1
+       and not exists (select 1 from pagamentos_mensais p where p.conta_id = c.id and p.pago);
+  end if;
+end $$;
+
 -- ============================================================
 -- CADASTRO FECHADO DENTRO DO BANCO
 -- Projeto novo do Supabase aceita cadastro direto pela API com a chave pública
@@ -765,5 +786,5 @@ on conflict (chave) do update set valor = excluded.valor, updated_at = now();
 -- mostra o aviso "rode o schema.sql".
 -- ============================================================
 
-insert into configuracoes (chave, valor) values ('schema_versao', '11')
+insert into configuracoes (chave, valor) values ('schema_versao', '12')
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();

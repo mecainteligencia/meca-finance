@@ -29,6 +29,11 @@ describe('montarProjecao', () => {
   it('contas: fatura de cartão fica de fora e parcelamento respeita a janela', () => {
     expect([dez.contasFixas, jan.contasFixas, fev.contasFixas]).toEqual([1300, 1300, 1000]);
   });
+  it('conta repetida só conta do mês de início; já pago fora da agenda soma no primeiro mês', () => {
+    const futura = { id: 'd', valor_previsto: 2000, tipo: 'fixa', ano_inicio: 2027, mes_inicio: 1, total_parcelas: null };
+    const [d0, j0] = montarProjecao({ ...dados, contas: [...dados.contas, futura], contasForaDaAgendaNoPrimeiroMes: 2000 });
+    expect([d0.contasFixas, j0.contasFixas]).toEqual([3300, 3300]);
+  });
   it('gasto variável tem piso no que já saiu só no primeiro mês', () => {
     expect([dez.gastoVariavel, jan.gastoVariavel]).toEqual([1800, 1500]);
   });

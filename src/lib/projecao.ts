@@ -61,6 +61,9 @@ export interface DadosProjecao {
    * que já gastou acima da média não vai fechar abaixo do que já gastou.
    */
   jaGastoNoPrimeiroMes?: number;
+  /** Já pago no primeiro mês em categoria cuja conta só começa depois: é conta do
+   *  mês, mas não está na agenda nem na média. */
+  contasForaDaAgendaNoPrimeiroMes?: number;
   /**
    * Receita média dos meses fechados, usada como piso. O cadastro de recorrentes
    * costuma capturar só parte do que entra, e janelas vencidas zerariam meses que
@@ -107,7 +110,8 @@ export function montarProjecao(d: DadosProjecao): MesProjetado[] {
         && c.valor_previsto != null
         && parcelaAtiva(c, ano, mes),
       )
-      .reduce((s, c) => s + (c.valor_previsto ?? 0), 0);
+      .reduce((s, c) => s + (c.valor_previsto ?? 0), 0)
+      + (i === 0 ? d.contasForaDaAgendaNoPrimeiroMes ?? 0 : 0);
 
     const parcelasCartao = d.parcelasPorMes.get(chaveMes(ano, mes)) ?? 0;
     // No mês corrente a média é só uma expectativa: se já se gastou mais que ela,
