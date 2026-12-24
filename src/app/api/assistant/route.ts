@@ -26,7 +26,8 @@ interface HistoricoItem {
   valor: number;
   categoria: string | null;
   metodo?: string | null;
-  data: string;
+  data: string; // mês da fatura
+  mesGasto?: string; // mês da compra (AAAA-MM), como na tela Orçamento
 }
 
 interface Contexto {
@@ -37,7 +38,7 @@ interface Contexto {
   transacoes: { descricao: string; valor: number; categoria: string | null; data: string }[];
   historico?: HistoricoItem[];
   historicoDesde?: string;
-  categorias: Lista[];
+  categorias: (Lista & { orcamento?: number })[];
   metodos: Lista[];
   origens: Lista[];
   membros: string[];
@@ -86,18 +87,37 @@ export async function POST(req: NextRequest) {
     const nomeMes = new Date(contexto.ano, contexto.mes - 1, 1).toLocaleString('pt-BR', { month: 'long' });
     const totalGastos = contexto.resumo.totalFixos + contexto.resumo.totalVariaveis + contexto.resumo.totalFaturasCartao;
 
-    const porCategoria: Record<string, number> = {};
-    for (const t of contexto.transacoes) {
-      if (t.valor >= 0 || !t.categoria) continue;
-      porCategoria[t.categoria] = (porCategoria[t.categoria] ?? 0) + Math.abs(t.valor);
-    }
-    const categoriasGasto = Object.entries(porCategoria)
-      .sort(([, a], [, b]) => b - a)
-      .map(([nome, val]) => `${nome}: R$ ${val.toFixed(2)}`);
-
     // Histórico da janela recebida → totais por mês + maiores despesas + recorrentes.
     // Períodos mais antigos são pedidos ao front com {"tipo":"buscar_historico"}.
     const historico = contexto.historico ?? [];
+    const brl = (v: number) => `R$ ${v.toFixed(2)}`;
+
+    // "Quanto gastei" responde pelo mês da compra, com os números da tela Orçamento.
+    // Fatura e o que sai da conta continuam pelo mês da fatura (TOTAIS POR MÊS).
+    const ymAtual = `${contexto.ano}-${String(contexto.mes).padStart(2, '0')}`;
+    const ymDesde = (contexto.historicoDesde ?? '').slice(0, 7);
+    const gastoMes: Record<string, Record<string, number>> = {};
+    for (const t of historico) {
+      const ym = t.mesGasto ?? t.data.slice(0, 7);
+      if (t.valor >= 0 || ym > ymAtual || ym < ymDesde) continue;
+      const cats = (gastoMes[ym] ??= {});
+      const cat = t.categoria ?? 'Sem categoria';
+      cats[cat] = (cats[cat] ?? 0) + Math.abs(t.valor);
+    }
+    const doMes = gastoMes[ymAtual] ?? {};
+    const orcamento = Object.fromEntries(contexto.categorias.map(c => [c.nome, c.orcamento ?? 0]));
+    const linhasOrcamento = [...new Set([...Object.keys(doMes), ...contexto.categorias.filter(c => c.orcamento).map(c => c.nome)])]
+      .sort((a, b) => (doMes[b] ?? 0) - (doMes[a] ?? 0))
+      .map(nome => {
+        const g = doMes[nome] ?? 0, o = orcamento[nome] ?? 0;
+        if (!o) return `${nome}: gasto ${brl(g)} | sem orçamento`;
+        return `${nome}: gasto ${brl(g)} | orçamento ${brl(o)} | ${g <= o ? `disponível ${brl(o - g)}` : `passou ${brl(g - o)}`}`;
+      });
+    const linhasGastoMes = Object.entries(gastoMes)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([ym, cats]) => `${ym}: total ${brl(Object.values(cats).reduce((s, v) => s + v, 0))} — ${Object.entries(cats)
+        .sort(([, a], [, b]) => b - a).map(([n, v]) => `${n} ${brl(v)}`).join('; ')}`);
+
     const totaisMes: Record<string, { receitas: number; despesas: number }> = {};
     for (const t of historico) {
       const ym = t.data.slice(0, 7);
@@ -112,16 +132,18 @@ export async function POST(req: NextRequest) {
       .filter(t => t.valor < 0)
       .sort((a, b) => a.valor - b.valor)
       .slice(0, 20)
-      .map(t => `${t.data} | ${t.descricao} | R$ ${Math.abs(t.valor).toFixed(2)}${t.categoria ? ` | ${t.categoria}` : ''}`);
+      .map(t => `${t.mesGasto ?? t.data.slice(0, 7)} | ${t.descricao} | R$ ${Math.abs(t.valor).toFixed(2)}${t.categoria ? ` | ${t.categoria}` : ''}`);
 
     const recorrentes = formatarParaPrompt(acharRecorrentes(historico));
 
     const blocoHistorico = historico.length
       ? `
 HISTÓRICO CARREGADO — a partir de ${contexto.historicoDesde ?? linhasMes[linhasMes.length - 1]?.slice(0, 7) ?? '?'}. Use para perguntas de qualquer mês DENTRO dessa janela.
-TOTAIS POR MÊS (AAAA-MM):
+GASTOS PELO MÊS DA COMPRA (AAAA-MM: total — por categoria; mesmos números da tela Orçamento):
+${linhasGastoMes.join('\n')}
+TOTAIS POR MÊS DA FATURA (AAAA-MM; o que foi pago ou vai ser pago naquele mês: faturas de cartão + gastos à vista):
 ${linhasMes.join('\n')}
-MAIORES DESPESAS DA JANELA:
+MAIORES DESPESAS DA JANELA (mês da compra | descrição | valor | categoria):
 ${maioresDespesas.join('\n')}
 ${recorrentes.length ? `
 DESPESAS RECORRENTES (o que costuma se repetir — use para sugerir valor, categoria e método):
@@ -143,16 +165,16 @@ LISTAS DISPONÍVEIS (use exatamente esses nomes):
 - Origens de receita: ${contexto.origens.map(o => o.nome).join(', ') || '(nenhuma)'}
 - Membros: ${contexto.membros.join(', ')}
 
-MÊS ATUAL — ${nomeMes}/${contexto.ano}:
-- Total de gastos: R$ ${totalGastos.toFixed(2)} (fixos R$ ${contexto.resumo.totalFixos.toFixed(2)}, variáveis R$ ${contexto.resumo.totalVariaveis.toFixed(2)}, faturas R$ ${contexto.resumo.totalFaturasCartao.toFixed(2)})
+MÊS ATUAL — ${nomeMes}/${contexto.ano}, pelo mês da fatura (o que vai ser pago):
+- Total a pagar: R$ ${totalGastos.toFixed(2)} (fixos R$ ${contexto.resumo.totalFixos.toFixed(2)}, variáveis R$ ${contexto.resumo.totalVariaveis.toFixed(2)}, faturas R$ ${contexto.resumo.totalFaturasCartao.toFixed(2)})
 - Receitas − despesas à vista do mês (não é saldo de conta): R$ ${contexto.resumo.saldoAVista.toFixed(2)}
-GASTOS POR CATEGORIA (mês atual):
-${categoriasGasto.slice(0, 10).join('\n') || 'Nenhum gasto registrado'}
+ORÇAMENTO DE ${nomeMes.toUpperCase()} (gasto pelo mês da compra, como na tela Orçamento):
+${linhasOrcamento.join('\n') || 'Nenhum gasto registrado'}
 ${blocoHistorico}
 CLASSIFIQUE a intenção da última mensagem e responda com UM destes formatos JSON:
 
 1) Pergunta/conversa sobre as finanças:
-{"tipo":"resposta","conteudo":"<responda usando os dados; para um mês/período específico use os TOTAIS POR MÊS; se não houver dado, diga que não há registros>"}
+{"tipo":"resposta","conteudo":"<responda usando os dados, conforme a regra QUAL NÚMERO USAR; se não houver dado, diga que não há registros>"}
 
 2) Cadastro de transação (o usuário descreveu um gasto/entrada):
 {"tipo":"proposta_transacao","conteudo":"<confirmação curta, ex: 'Registrar esta despesa?'>","proposta":{"tipo":"despesa"|"receita","descricao":"...","valor":<número positivo>,"data":"YYYY-MM-DD","categoria":<nome ou null>,"metodo":<nome ou null>,"origem":<nome ou null se receita>,"criado_por":<nome do membro ou null>,"parcelas":<inteiro, default 1>}}
@@ -166,6 +188,7 @@ CLASSIFIQUE a intenção da última mensagem e responda com UM destes formatos J
 ${acoesPendentes}
 
 REGRAS:
+- QUAL NÚMERO USAR: pergunta sobre quanto gastou (no mês, numa categoria, qual mês gastou mais, se está dentro do orçamento, quanto ainda pode gastar) → use ORÇAMENTO e GASTOS PELO MÊS DA COMPRA. Pergunta sobre fatura, cartão a pagar ou quanto saiu/vai sair da conta → use o MÊS ATUAL e os TOTAIS POR MÊS DA FATURA. Não misture os dois numa mesma resposta.
 - SUGESTÃO POR RECORRÊNCIA: se a descrição do usuário casar com uma DESPESA RECORRENTE e ele NÃO disser o valor, NÃO pergunte o valor — proponha o último valor e deixe explícito no "conteudo" (ex: "Luz — R$ 187,40, igual ao mês passado. Confirma?").
 - PREENCHIMENTO POR HÁBITO: quando o usuário não indicar categoria ou método, use os da recorrente correspondente. Só deixe null se não houver recorrente parecida.
 - ALERTA DE VARIAÇÃO: se o valor informado estiver mais de 30% acima ou abaixo da média da recorrente, avise no "conteudo" (ex: "Atenção: R$ 260,00 está 45% acima da média de R$ 179,20. Confirma mesmo assim?"). Nunca altere o valor que o usuário deu.

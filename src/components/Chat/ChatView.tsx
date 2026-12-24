@@ -17,7 +17,7 @@ import type {
   Categoria, MetodoPagamento, OrigemReceita, ResumoDashboard, Transacao, FiltroMes,
 } from '@/types';
 
-interface HistoricoItem { descricao: string; valor: number; data: string; categoria: string | null; metodo: string | null }
+interface HistoricoItem { descricao: string; valor: number; data: string; mesGasto: string; categoria: string | null; metodo: string | null }
 
 interface Props {
   resumo: ResumoDashboard;
@@ -210,7 +210,7 @@ export default function ChatView({ resumo, resumoAnterior, transacoes, historico
             })),
             historico: hist,
             historicoDesde: desde,
-            categorias: categorias.map(c => ({ id: c.id, nome: c.nome })),
+            categorias: categorias.map(c => ({ id: c.id, nome: c.nome, orcamento: c.limite_orcamento })),
             metodos: metodos.map(m => ({ id: m.id, nome: m.nome })),
             origens: origens.map(o => ({ id: o.id, nome: o.nome })),
             membros: [...membros],

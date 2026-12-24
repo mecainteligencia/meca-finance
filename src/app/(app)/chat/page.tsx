@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ChatView from '@/components/Chat/ChatView';
 import { supabase, buscarTudo } from '@/lib/supabase';
-import { mesAtual } from '@/lib/dateUtils';
+import { mesAtual, mesCompetencia } from '@/lib/dateUtils';
 import type { Transacao, Categoria, MetodoPagamento, OrigemReceita, ResumoDashboard, FiltroMes } from '@/types';
 
 function isPagamentoFatura(t: Transacao) {
@@ -16,7 +16,8 @@ function buildRange(f: FiltroMes) {
   return { inicio, fim };
 }
 
-export interface HistoricoItem { descricao: string; valor: number; data: string; categoria: string | null; metodo: string | null }
+// data = mês da fatura (o que se paga); mesGasto = mês da compra, com a parcela no seu mês, como na tela Orçamento.
+export interface HistoricoItem { descricao: string; valor: number; data: string; mesGasto: string; categoria: string | null; metodo: string | null }
 
 // Janela padrão: 6 meses. Períodos mais antigos são buscados sob demanda,
 // quando a IA responde {"tipo":"buscar_historico"}.
@@ -36,17 +37,18 @@ async function fetchHistorico(f: FiltroMes, desde?: string): Promise<HistoricoIt
   // Paginado: cortado em 1000 linhas, a IA somaria os meses com lançamentos faltando.
   const { data } = await buscarTudo((de, ate) => supabase
     .from('transacoes')
-    .select('descricao, valor, data_transacao, data_fatura, categorias(nome), metodos_pagamento(nome)')
+    .select('descricao, valor, data_transacao, data_fatura, parcela_num, categorias(nome), metodos_pagamento(nome)')
     .gte('data_fatura', desde ?? inicioJanela(f))
     .order('data_fatura', { ascending: false })
     .order('id')
     .range(de, ate));
 
-  const rows = (data ?? []) as unknown as { descricao: string; valor: number; data_transacao: string; data_fatura: string | null; categorias: { nome: string } | { nome: string }[] | null; metodos_pagamento: { nome: string } | { nome: string }[] | null }[];
+  const rows = (data ?? []) as unknown as { descricao: string; valor: number; data_transacao: string; data_fatura: string | null; parcela_num: number | null; categorias: { nome: string } | { nome: string }[] | null; metodos_pagamento: { nome: string } | { nome: string }[] | null }[];
   return rows.map(t => ({
     descricao: t.descricao,
     valor: t.valor,
     data: t.data_fatura ?? t.data_transacao,
+    mesGasto: mesCompetencia(t.data_transacao, t.parcela_num),
     categoria: primeiro(t.categorias)?.nome ?? null,
     metodo: primeiro(t.metodos_pagamento)?.nome ?? null,
   }));
