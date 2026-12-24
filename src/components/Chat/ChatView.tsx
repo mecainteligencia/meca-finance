@@ -14,15 +14,23 @@ import PropostaLoteCard from './PropostaLoteCard';
 import { useMembros } from '@/lib/membros';
 import type {
   MensagemChat, PropostaTransacao, PropostaLote, ItemLote,
-  Categoria, MetodoPagamento, OrigemReceita, ResumoDashboard, Transacao, FiltroMes,
+  Categoria, MetodoPagamento, OrigemReceita, ResumoDashboard, FiltroMes,
 } from '@/types';
 
-interface HistoricoItem { descricao: string; valor: number; data: string; mesGasto: string; categoria: string | null; metodo: string | null }
+interface HistoricoItem { descricao: string; valor: number; data: string; mesGasto: string; dataCompra: string; quem: string | null; categoria: string | null; metodo: string | null }
+
+/** Telas que o chat também enxerga: Livre (saldo − cartão não pago), Contas a Pagar do mês e Objetivos. */
+export interface ExtrasChat {
+  contas: { nome: string; saldo: number }[];
+  cartaoNaoPago: { nome: string; valor: number }[];
+  contasPagar: { nome: string; dia: number; valor: number; paga: boolean }[];
+  objetivos: { nome: string; alvo: number; prazo: string | null; guardado: number | null }[];
+}
 
 interface Props {
   resumo: ResumoDashboard;
   resumoAnterior?: ResumoDashboard;
-  transacoes: Transacao[];
+  extras?: ExtrasChat;
   historico?: HistoricoItem[];
   historicoDesde?: string;
   onAmpliarHistorico?: (desde: string) => Promise<HistoricoItem[]>;
@@ -44,7 +52,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random()));
 
 const MAX_IMAGEM = 10 * 1024 * 1024;   // 10 MB
 
-export default function ChatView({ resumo, resumoAnterior, transacoes, historico = [], historicoDesde, onAmpliarHistorico, categorias, metodos, origens, filtro, onSalvo }: Props) {
+export default function ChatView({ resumo, resumoAnterior, extras, historico = [], historicoDesde, onAmpliarHistorico, categorias, metodos, origens, filtro, onSalvo }: Props) {
   const membros = useMembros();
   const [mensagens, setMensagens] = useState<MensagemChat[]>([]);
   const [input, setInput] = useState('');
@@ -202,12 +210,7 @@ export default function ChatView({ resumo, resumoAnterior, transacoes, historico
             ano: filtro.ano,
             resumo,
             resumoAnterior,
-            transacoes: transacoes.slice(0, 50).map(t => ({
-              descricao: t.descricao,
-              valor: t.valor,
-              categoria: t.categorias?.nome ?? null,
-              data: t.data_fatura ?? t.data_transacao,
-            })),
+            extras,
             historico: hist,
             historicoDesde: desde,
             categorias: categorias.map(c => ({ id: c.id, nome: c.nome, orcamento: c.limite_orcamento })),
