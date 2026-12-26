@@ -440,7 +440,7 @@ end $$;
 -- O acesso que a IA recebe pelo login do conector vale como o seu e, usado direto
 -- na API do Supabase, leria as chaves guardadas em configuracoes e apagaria qualquer
 -- coisa. Ele se distingue pela marca client_id no token. Estas regras RESTRICTIVE o
--- limitam a: ler cadastros, lançamentos e contas a pagar; ler da configuração só os
+-- limitam a: ler cadastros, lançamentos, receitas recorrentes e contas a pagar; ler da configuração só os
 -- membros; lançar transações marcadas como do conector; e desfazer as que ele mesmo
 -- lançou nas últimas 24 horas. O app não tem client_id e não é afetado.
 -- ============================================================
@@ -458,7 +458,9 @@ declare
   fora text := 'not (select privado.eh_conector())';
   -- Tabelas que as ferramentas leem por inteiro.
   leitura text[] := array['metodos_pagamento', 'categorias', 'origens_receita', 'transacoes',
-                          'contas_agendadas', 'pagamentos_mensais'];
+                          'contas_agendadas', 'pagamentos_mensais',
+                          -- Previsão dos próximos meses, igual à aba Projeção.
+                          'receitas_recorrentes', 'transferencia_termos'];
 begin
   foreach t in array array[
     'metodos_pagamento', 'categorias', 'origens_receita', 'regras_categorizacao',
@@ -786,5 +788,5 @@ on conflict (chave) do update set valor = excluded.valor, updated_at = now();
 -- mostra o aviso "rode o schema.sql".
 -- ============================================================
 
-insert into configuracoes (chave, valor) values ('schema_versao', '12')
+insert into configuracoes (chave, valor) values ('schema_versao', '13')
 on conflict (chave) do update set valor = excluded.valor, updated_at = now();

@@ -2,7 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { buscarTudo } from './supabase';
 import { inserirTransacao } from './chatActions';
 import { nomeParecido } from './csvImport';
-import { hojeISO, isoMes, parcelaAtiva, dataPlausivel } from './dateUtils';
+import { hojeISO, isoMes, parcelaAtiva, dataPlausivel, mesCompetencia } from './dateUtils';
+import { buscarSaldosContas, buscarCartaoNaoPago } from './saldo-contas';
+import { carregarProjecao } from './carregar-projecao';
+import { montarProjecao, somarMeses } from './projecao';
+import { normalizar as chaveLugar } from './recorrentes';
 import type { MetodoPagamento } from '@/types';
 
 // Ferramentas que o Claude, o ChatGPT ou outra IA usam pelo conector (/api/mcp).
@@ -58,6 +62,53 @@ async function ler<T>(consulta: PromiseLike<{ data: T[] | null; error: unknown }
   return data ?? [];
 }
 
+/** Linhas por resposta de listar_transacoes: mais que isso não cabe na conversa da IA. O resto vem com `pular`. */
+const LINHAS_MAX = 1000;
+const LUGARES_MAX = 300;
+
+export interface Gasto {
+  descricao: string;
+  valor: number;
+  data_transacao: string;
+  parcela_num: number | null;
+  parcela_total: number | null;
+  categorias: { nome: string } | null;
+}
+
+/** Despesas pelo mês da compra (YYYY-MM), cada parcela no seu mês: a conta da tela Orçamento. */
+async function gastosPorMesDaCompra(db: SupabaseClient, de: string, ate: string): Promise<(Gasto & { mes: string })[]> {
+  const [a, m] = ate.split('-').map(Number);
+  const { data, error } = await buscarTudo<Gasto>((ini, fim) => db
+    .from('transacoes')
+    .select('descricao, valor, data_transacao, parcela_num, parcela_total, categorias(nome)')
+    .lt('valor', 0)
+    // Todas as parcelas têm a data da compra: as de compras antigas podem cair no período.
+    .or(`data_transacao.gte.${de}-01,parcela_num.gt.1`)
+    .lte('data_transacao', fimDoMes(a, m))
+    .order('id')
+    .range(ini, fim) as unknown as PromiseLike<{ data: Gasto[] | null; error: unknown }>);
+  if (error || !data) throw new Error('Falha ao ler o banco.');
+  return data.map(t => ({ ...t, mes: mesCompetencia(t.data_transacao, t.parcela_num) })).filter(t => t.mes >= de && t.mes <= ate);
+}
+
+/** Junta os gastos do mesmo lugar (descrição sem números nem acentos), do maior total ao menor. */
+export function agruparPorLugar(gastos: (Gasto & { mes: string })[]) {
+  const grupos = new Map<string, { nome: string; categoria: string; total: number; vezes: number; parcelado: boolean; meses: Map<string, number> }>();
+  for (const t of gastos) {
+    const parcelado = (t.parcela_total ?? 1) > 1;
+    // Compra parcelada separada: repete todo mês, mas não é assinatura.
+    const chave = `${chaveLugar(t.descricao) || t.descricao}|${parcelado}`;
+    const g = grupos.get(chave)
+      ?? { nome: t.descricao, categoria: t.categorias?.nome ?? 'Sem categoria', total: 0, vezes: 0, parcelado, meses: new Map<string, number>() };
+    const v = -Number(t.valor);
+    g.total += v;
+    g.vezes++;
+    g.meses.set(t.mes, (g.meses.get(t.mes) ?? 0) + v);
+    grupos.set(chave, g);
+  }
+  return [...grupos.values()].sort((a, b) => b.total - a.total);
+}
+
 /** Marca dos lançamentos feitos pelo conector: o banco só deixa ele desfazer estes. */
 const ORIGEM = 'conector';
 /** Acima disso, só pelo app: um valor desses vindo de leitura errada da IA faria estrago. */
@@ -93,44 +144,66 @@ export const FERRAMENTAS: Ferramenta[] = [
   {
     name: 'resumo_do_mes',
     title: 'Resumo do mês',
-    description: 'Receitas, despesas e saldo de um mês, com o gasto por categoria e o limite de orçamento de cada uma. Compras no cartão contam no mês da fatura, como no app.',
+    description: 'Um mês visto de dois jeitos. (1) Pelo mês da FATURA: receitas, despesas e saldo, o que sai da conta. (2) ORÇAMENTO pelo mês da COMPRA: gasto e limite por categoria, como na tela Orçamento, e o total por prioridade (essencial, importante, supérfluo). Para "quanto gastei" e orçamento use o 2; não misture os dois. Para meses futuros use proximos_meses.',
     inputSchema: { type: 'object', properties: PROPRIEDADES_MES },
     annotations: { readOnlyHint: true },
     async executar(db, args) {
       const { ano, mes } = anoMes(args);
-      const { data, error } = await buscarTudo((de, ate) => db
-        .from('transacoes')
-        .select('id, valor, categorias(nome, limite_orcamento)')
-        .gte('data_fatura', `${isoMes(ano, mes)}-01`)
-        .lte('data_fatura', fimDoMes(ano, mes))
-        .order('id')
-        .range(de, ate));
+      const ym = isoMes(ano, mes);
+      const [{ data, error }, categorias, gastos] = await Promise.all([
+        buscarTudo((de, ate) => db
+          .from('transacoes')
+          .select('id, valor, categorias(nome)')
+          .gte('data_fatura', `${ym}-01`)
+          .lte('data_fatura', fimDoMes(ano, mes))
+          .order('id')
+          .range(de, ate)),
+        ler(db.from('categorias').select('nome, limite_orcamento, prioridade')),
+        gastosPorMesDaCompra(db, ym, ym),
+      ]);
       if (error || !data) throw new Error('Falha ao ler o banco.');
 
       let receitas = 0, despesas = 0;
-      const porCategoria = new Map<string, { gasto: number; limite: number }>();
+      const porFatura = new Map<string, number>();
       for (const t of data) {
         const valor = Number(t.valor);
         if (valor >= 0) { receitas += valor; continue; }
         despesas += -valor;
-        const cat = t.categorias as unknown as { nome: string; limite_orcamento: number | null } | null;
-        const chave = cat?.nome ?? 'Sem categoria';
-        const atual = porCategoria.get(chave) ?? { gasto: 0, limite: Number(cat?.limite_orcamento) || 0 };
-        atual.gasto += -valor;
-        porCategoria.set(chave, atual);
+        const nome = (t.categorias as unknown as { nome: string } | null)?.nome ?? 'Sem categoria';
+        porFatura.set(nome, (porFatura.get(nome) ?? 0) - valor);
       }
-      const linhas = [...porCategoria].sort((a, b) => b[1].gasto - a[1].gasto)
-        .map(([nome, { gasto, limite }]) => `- ${nome}: ${brl(gasto)}${limite ? ` de ${brl(limite)} (${Math.round(gasto / limite * 100)}%)` : ''}`);
+      // Categoria com limite entra mesmo sem gasto: é folga no orçamento.
+      const limites = new Map(categorias.map(c => [c.nome, Number(c.limite_orcamento) || 0]));
+      const porCompra = new Map([...limites].filter(([, l]) => l > 0).map(([nome]) => [nome, 0]));
+      for (const t of gastos) {
+        const nome = t.categorias?.nome ?? 'Sem categoria';
+        porCompra.set(nome, (porCompra.get(nome) ?? 0) - Number(t.valor));
+      }
+      const linhas = (m: Map<string, number>, extra: (nome: string, v: number) => string = () => '') =>
+        [...m].sort((a, b) => b[1] - a[1]).map(([nome, v]) => `- ${nome}: ${brl(v)}${extra(nome, v)}`).join('\n') || 'nenhuma despesa';
+      const totalCompra = [...porCompra.values()].reduce((a, v) => a + v, 0);
+      const prioridades = new Map(categorias.map(c => [c.nome, c.prioridade as string]));
+      const porPrioridade = new Map<string, number>();
+      for (const [nome, v] of porCompra) {
+        const p = prioridades.get(nome) ?? 'sem categoria';
+        porPrioridade.set(p, (porPrioridade.get(p) ?? 0) + v);
+      }
       return [
-        `${isoMes(ano, mes)}: receitas ${brl(receitas)}, despesas ${brl(despesas)}, saldo ${brl(receitas - despesas)}.`,
-        linhas.length ? `Despesas por categoria:\n${linhas.join('\n')}` : 'Nenhuma despesa no mês.',
+        `${ym}, PELO MÊS DA FATURA: receitas ${brl(receitas)}, despesas ${brl(despesas)}, saldo ${brl(receitas - despesas)}.`,
+        linhas(porFatura),
+        `\n${ym}, ORÇAMENTO, PELO MÊS DA COMPRA: gasto total ${brl(totalCompra)}.`,
+        linhas(porCompra, (nome, v) => {
+          const l = limites.get(nome);
+          return l ? ` de ${brl(l)} (${Math.round(v / l * 100)}%), ${v <= l ? `sobram ${brl(l - v)}` : `passou ${brl(v - l)}`}` : ' (sem limite definido)';
+        }),
+        `Por prioridade da categoria no app: ${[...porPrioridade].map(([p, v]) => `${p === 'superfluo' ? 'supérfluo' : p} ${brl(v)}`).join('; ') || 'nenhuma despesa'}.`,
       ].join('\n');
     },
   },
   {
     name: 'listar_transacoes',
     title: 'Listar transações',
-    description: 'Lista transações pela data da compra, das mais novas para as mais antigas. Filtros opcionais: período, texto na descrição e categoria.',
+    description: 'Lista transações pela data da compra, das mais novas para as mais antigas, com quantas existem ao todo no filtro. Compra parcelada aparece uma vez por parcela, todas com a data da compra; a fatura de cada uma vem na linha. Para somar gastos, use gastos_por_lugar ou resumo_do_mes em vez de somar as linhas.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -138,16 +211,19 @@ export const FERRAMENTAS: Ferramenta[] = [
         ate: { type: 'string', description: 'Data final, YYYY-MM-DD.' },
         busca: { type: 'string', description: 'Trecho da descrição, ex.: "farmácia".' },
         categoria: { type: 'string', description: 'Nome da categoria.' },
-        limite: { type: 'integer', description: 'Quantas trazer, até 200. Padrão: 30.' },
+        limite: { type: 'integer', description: `Quantas trazer, até ${LINHAS_MAX}. Padrão: 30.` },
+        pular: { type: 'integer', description: 'Quantas pular, para continuar uma lista que não coube. Padrão: 0.' },
       },
     },
     annotations: { readOnlyHint: true },
     async executar(db, args) {
+      const limite = Math.min(Math.max(Math.trunc(Number(args.limite)) || 30, 1), LINHAS_MAX);
+      const pular = Math.max(Math.trunc(Number(args.pular)) || 0, 0);
       let consulta = db
         .from('transacoes')
-        .select('data_transacao, descricao, valor, criado_por, categorias(nome), metodos_pagamento(nome)')
+        .select('data_transacao, data_fatura, descricao, valor, parcela_num, parcela_total, criado_por, categorias(nome), metodos_pagamento(nome)', { count: 'exact' })
         .order('data_transacao', { ascending: false })
-        .limit(Math.min(Math.max(Number(args.limite) || 30, 1), 200));
+        .order('id');
       if (dataValida(args.de)) consulta = consulta.gte('data_transacao', args.de as string);
       if (dataValida(args.ate)) consulta = consulta.lte('data_transacao', args.ate as string);
       // % e _ são curingas do ilike; a busca é por texto literal.
@@ -156,13 +232,22 @@ export const FERRAMENTAS: Ferramenta[] = [
         const categorias = await ler(db.from('categorias').select('id, nome'));
         consulta = consulta.eq('categoria_id', acharPorNome(categorias, texto(args.categoria), 'Categoria').id);
       }
-      const linhas = await ler(consulta);
+      const { data, error, count } = await consulta.range(pular, pular + limite - 1);
+      // PGRST103: pulou além do fim da lista.
+      if (error && error.code !== 'PGRST103') throw new Error('Falha ao ler o banco.');
+      const linhas = data ?? [];
+      if (!linhas.length && pular) return 'Não há mais transações: a lista já terminou.';
       if (!linhas.length) return 'Nenhuma transação encontrada.';
-      return linhas.map(t => {
+      const total = count ?? linhas.length;
+      const ultima = pular + linhas.length;
+      const aviso = ultima < total ? ` LISTA INCOMPLETA: para continuar, chame de novo com pular: ${ultima}.` : '';
+      return [`Transações ${pular + 1} a ${ultima} de ${total}.${aviso}`, ...linhas.map(t => {
         const cat = (t.categorias as unknown as { nome: string } | null)?.nome ?? 'sem categoria';
         const conta = (t.metodos_pagamento as unknown as { nome: string } | null)?.nome ?? 'sem conta';
-        return `${t.data_transacao} | ${t.descricao} | ${brl(Number(t.valor))} | ${cat} | ${conta} | ${t.criado_por}`;
-      }).join('\n');
+        const parcela = t.parcela_total && t.parcela_total > 1 ? ` | parcela ${t.parcela_num}/${t.parcela_total}` : '';
+        const fatura = t.data_fatura && t.data_fatura !== t.data_transacao ? ` | fatura ${t.data_fatura.slice(0, 7)}` : '';
+        return `${t.data_transacao} | ${t.descricao} | ${brl(Number(t.valor))} | ${cat} | ${conta} | ${t.criado_por}${parcela}${fatura}`;
+      })].join('\n');
     },
   },
   {
@@ -188,6 +273,93 @@ export const FERRAMENTAS: Ferramenta[] = [
       return [
         `${isoMes(ano, mes)}, pendentes:\n${pendentes.join('\n') || 'nenhuma'}`,
         `Pagas:\n${feitas.join('\n') || 'nenhuma'}`,
+      ].join('\n');
+    },
+  },
+  {
+    name: 'gastos_por_lugar',
+    title: 'Gastos por lugar',
+    description: 'Soma todos os gastos de um período por lugar (descrição), pelo mês da compra, com quantas vezes e quanto em cada mês. Lê todos os lançamentos, sem limite. Use para achar assinaturas, gastos repetidos e pequenos gastos que somam muito. Parcelas vêm marcadas: não são assinatura.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        de: { type: 'string', description: 'Primeiro mês, YYYY-MM. Padrão: 2 meses antes do último.' },
+        ate: { type: 'string', description: 'Último mês, YYYY-MM. Padrão: o atual. Até 12 meses por vez.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+    async executar(db, args) {
+      const mesValido = (v: unknown) => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+      for (const k of ['de', 'ate']) if (args[k] !== undefined && !mesValido(args[k])) throw new ErroFerramenta(`${k} deve ser YYYY-MM, ex.: 2026-12.`);
+      const recuar = (ym: string, n: number) => {
+        const r = somarMeses(Number(ym.slice(0, 4)), Number(ym.slice(5)), -n);
+        return isoMes(r.ano, r.mes);
+      };
+      const ate = (args.ate as string) ?? hojeISO().slice(0, 7);
+      const de = (args.de as string) ?? recuar(ate, 2);
+      if (de > ate) throw new ErroFerramenta('de precisa ser antes de ate.');
+      if (de < recuar(ate, 11)) throw new ErroFerramenta('Peça até 12 meses por vez.');
+
+      const gastos = await gastosPorMesDaCompra(db, de, ate);
+      if (!gastos.length) return `Nenhum gasto de ${de} a ${ate}.`;
+      const lugares = agruparPorLugar(gastos);
+      const soma = (l: { total: number }[]) => l.reduce((s, g) => s + g.total, 0);
+      const resto = lugares.slice(LUGARES_MAX);
+      return [
+        `Gastos de ${de} a ${ate}, pelo mês da compra: ${brl(soma(lugares))} em ${gastos.length} lançamentos e ${lugares.length} lugares.${ate === hojeISO().slice(0, 7) ? ' O mês atual ainda não terminou.' : ''}`,
+        ...lugares.slice(0, LUGARES_MAX).map(g =>
+          `- ${g.nome} | ${g.categoria} | ${brl(g.total)} em ${g.vezes}x${g.parcelado ? ' | COMPRA PARCELADA' : ''} | ${[...g.meses].sort(([a], [b]) => a.localeCompare(b)).map(([m, v]) => `${m} ${brl(v)}`).join('; ')}`),
+        ...(resto.length ? [`- Outros ${resto.length} lugares menores, somados: ${brl(soma(resto))}`] : []),
+      ].join('\n');
+    },
+  },
+  {
+    name: 'saldo_das_contas',
+    title: 'Saldo e dinheiro livre',
+    description: 'Saldo de hoje em cada conta, o que falta pagar do cartão e o Livre (contas menos cartão não pago), como na tela inicial. O Livre não desconta as contas a pagar do mês: veja contas_a_pagar.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+    async executar(db) {
+      const [saldos, cartoes] = await Promise.all([buscarSaldosContas(db), buscarCartaoNaoPago(db)]);
+      if (!saldos.length) throw new ErroFerramenta('Nenhuma conta para mostrar o saldo. Cadastre as contas no app.');
+      const contas = saldos.reduce((s, c) => s + c.hoje, 0);
+      const cartao = cartoes.reduce((s, c) => s + c.valor, 0);
+      return [
+        `Livre: ${brl(contas - cartao)} (contas ${brl(contas)} menos cartão não pago ${brl(cartao)}).`,
+        ...saldos.map(c => `- ${c.nome}: ${c.saldoBancoEm ? `${brl(c.hoje)} (saldo do banco em ${c.saldoBancoEm})` : 'saldo não informado, contado como zero'}`),
+        ...cartoes.map(c => `- Cartão ${c.nome}, não pago: ${brl(c.valor)}`),
+      ].join('\n');
+    },
+  },
+  {
+    name: 'proximos_meses',
+    title: 'Previsão dos próximos meses',
+    description: 'Previsão do mês atual e dos 5 seguintes, como na aba Projeção: receita prevista, contas fixas, parcelas de cartão já lançadas, gastos do dia a dia (média) e sobra. Use para achar o mês mais apertado e para avaliar uma compra parcelada.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+    async executar(db) {
+      const { dados, media, mesesBase, falhou } = await carregarProjecao(db);
+      if (falhou) throw new Error('Falha ao ler o banco.');
+      // A aba Projeção só tem o cartão já lançado. Sem esta média, a sobra dos meses seguintes
+      // pareceria livre para quem faz o mercado e o dia a dia no cartão.
+      const ini = somarMeses(dados.ano, dados.mes, -3);
+      const { data: cartao, error } = await buscarTudo<{ valor: number }>((de, ate) => db
+        .from('transacoes')
+        .select('id, valor, parcela_num, metodos_pagamento!inner(tipo)')
+        .eq('metodos_pagamento.tipo', 'cartao_credito')
+        .is('parcela_num', null)
+        .lt('valor', 0)
+        .gte('data_fatura', `${isoMes(ini.ano, ini.mes)}-01`)
+        .lt('data_fatura', `${isoMes(dados.ano, dados.mes)}-01`)
+        .order('id')
+        .range(de, ate));
+      if (error || !cartao) throw new Error('Falha ao ler o banco.');
+      const mediaCartao = mesesBase ? cartao.reduce((t, c) => t - Number(c.valor), 0) / mesesBase : 0;
+      return [
+        `Previsão, não valor certo. Gastos do dia a dia: média de ${mesesBase} ${mesesBase === 1 ? 'mês fechado' : 'meses fechados'}${mesesBase < 3 ? ' (pouco histórico: avise que a previsão é fraca)' : ''}.`,
+        ...(mediaCartao ? [`ATENÇÃO: a sobra não desconta compras novas no cartão. Em média são ${brl(mediaCartao)} por fatura, fora as parceladas. Desconte isso da sobra dos meses seguintes; a fatura do mês que vem já pode ter uma parte lançada.`] : []),
+        ...montarProjecao({ ...dados, gastoVariavel: media }).map(m =>
+          `- ${isoMes(m.ano, m.mes)}: receita ${brl(m.receitaPrevista)}${m.receitaEstimada ? ' (pela média)' : ''}, contas ${brl(m.contasFixas)}, parcelas e faturas de cartão ${brl(m.parcelasCartao)}, dia a dia ${brl(m.gastoVariavel)}, sobra ${brl(m.sobra)}`),
       ].join('\n');
     },
   },

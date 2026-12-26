@@ -61,7 +61,7 @@ export default function AutorizarConectorPage() {
             <div className="space-y-5">
               <p>
                 <strong className="text-zinc-900 dark:text-white">{pedido.app}</strong> quer acessar o Financeiro:
-                ler os gastos, receitas e contas a pagar, e lançar transações em seu nome.
+                ler os saldos, gastos, receitas e contas a pagar, e lançar transações em seu nome.
               </p>
               {/* O nome qualquer um escolhe; o endereço de volta é o que identifica o app. */}
               <p>

@@ -1,5 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase, buscarTudo } from './supabase';
-import { dataFaturaDe, isoData } from './dateUtils';
+import { dataFaturaDe, hojeISO } from './dateUtils';
 
 export interface SaldoConta {
   id: string;
@@ -18,8 +19,8 @@ export interface SaldoConta {
  * até o próximo OFX trazer o saldo de novo. Sem as colunas (schema.sql antigo),
  * devolve lista vazia.
  */
-export async function buscarSaldosContas(): Promise<SaldoConta[]> {
-  const { data, error } = await supabase
+export async function buscarSaldosContas(db: SupabaseClient = supabase): Promise<SaldoConta[]> {
+  const { data, error } = await db
     .from('metodos_pagamento')
     .select('id, nome, saldo_banco, saldo_banco_em')
     .eq('tipo', 'a_vista')
@@ -28,7 +29,7 @@ export async function buscarSaldosContas(): Promise<SaldoConta[]> {
   return Promise.all(data.map(async c => {
     if (c.saldo_banco == null) return { id: c.id, nome: c.nome, saldoBanco: 0, saldoBancoEm: null, lancamentosDepois: 0, hoje: 0 };
     // Paginado: com o saldo do banco antigo, os lançamentos posteriores passam de 1000.
-    const { data: tx } = await buscarTudo<{ valor: number }>((de, ate) => supabase
+    const { data: tx } = await buscarTudo<{ valor: number }>((de, ate) => db
       .from('transacoes')
       .select('valor')
       .eq('metodo_pagamento_id', c.id)
@@ -54,15 +55,15 @@ export interface CartaoNaoPago { nome: string; valor: number }
  * anterior, cada uma só deixa de contar quando marcada como paga em Contas a Pagar
  * (conta "fatura_cartao" do cartão). Parcelas de faturas futuras ficam de fora.
  */
-export async function buscarCartaoNaoPago(): Promise<CartaoNaoPago[]> {
+export async function buscarCartaoNaoPago(db: SupabaseClient = supabase): Promise<CartaoNaoPago[]> {
   const [{ data: cartoes }, { data: contas }] = await Promise.all([
-    supabase.from('metodos_pagamento').select('id, nome, tipo, dia_fechamento').eq('tipo', 'cartao_credito'),
-    supabase.from('contas_agendadas').select('id, metodo_pagamento_id, ano_inicio, mes_inicio').eq('tipo', 'fatura_cartao').eq('ativo', true),
+    db.from('metodos_pagamento').select('id, nome, tipo, dia_fechamento').eq('tipo', 'cartao_credito'),
+    db.from('contas_agendadas').select('id, metodo_pagamento_id, ano_inicio, mes_inicio').eq('tipo', 'fatura_cartao').eq('ativo', true),
   ]);
   if (!cartoes?.length) return [];
 
   const mesIdx = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
-  const hoje = isoData(new Date());
+  const hoje = hojeISO();
   // Fatura aberta de cada cartão e a anterior (fechada, talvez ainda não paga).
   const meses = new Map(cartoes.map(c => {
     const aberta = mesIdx(dataFaturaDe(hoje, c));
@@ -74,11 +75,11 @@ export async function buscarCartaoNaoPago(): Promise<CartaoNaoPago[]> {
   const contaDoCartao = new Map((contas ?? []).map(c => [c.id, c.metodo_pagamento_id as string]));
   const [{ data: pagos }, { data: tx }] = await Promise.all([
     contaDoCartao.size
-      ? supabase.from('pagamentos_mensais').select('conta_id, ano, mes')
+      ? db.from('pagamentos_mensais').select('conta_id, ano, mes')
           .in('conta_id', [...contaDoCartao.keys()]).eq('pago', true)
           .gte('ano', Math.floor(Math.min(...todos) / 12))
       : Promise.resolve({ data: [] as { conta_id: string; ano: number; mes: number }[] }),
-    buscarTudo<{ metodo_pagamento_id: string; valor: number; data_fatura: string }>((de, ate) => supabase
+    buscarTudo<{ metodo_pagamento_id: string; valor: number; data_fatura: string }>((de, ate) => db
       .from('transacoes')
       .select('metodo_pagamento_id, valor, data_fatura')
       .in('metodo_pagamento_id', cartoes.map(c => c.id))

@@ -184,7 +184,7 @@ Se preferir manter as chaves da Pluggy fora do banco, cadastre `PLUGGY_CLIENT_ID
 
 O Financeiro pode virar um conector dentro do Claude, do ChatGPT ou de outra IA que aceite conectores MCP. Depois de ligado, você escreve no app da IA coisas como "lança 45 reais de farmácia no Nubank" ou "quanto gastei com mercado este mês?", e ela consulta e lança no Financeiro usando o seu plano dela. O app não gasta chave de IA nenhuma com isso.
 
-O que a IA consegue fazer: ver contas, categorias e membros; ver o resumo de um mês; listar transações; ver as contas a pagar; e lançar um gasto ou uma receita. Ela não apaga nem edita nada.
+O que a IA consegue fazer: ver contas, categorias e membros; ver o resumo de um mês; listar transações; somar os gastos por lugar; ver o saldo, as contas a pagar e a previsão dos próximos meses; e lançar um gasto ou uma receita. Ela não apaga nem edita nada.
 
 **Uma vez, no Supabase** (**Authentication > OAuth Server**):
 
@@ -202,7 +202,7 @@ A IA abre a tela de login do Financeiro e depois a de autorização. Confira se 
 
 O que a IA pode fazer pelo conector é limitado pelo próprio banco, não só pelas ferramentas:
 
-- Ela lê contas, categorias, lançamentos e contas a pagar.
+- Ela lê contas e saldos, categorias, lançamentos, receitas recorrentes, contas a pagar e os nomes das contas internas.
 - Ela lança transações.
 - Ela pode desfazer o que ela mesma lançou nas últimas 24 horas.
 - Ela não altera nem apaga mais nada, e não lê as chaves guardadas nas Configurações.

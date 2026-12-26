@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'financeiro', title: 'Financeiro', version: process.env.NEXT_PUBLIC_VERSAO ?? '0' },
-        instructions: 'Finanças da família. Valores em reais. Responda só com números que as ferramentas devolveram; nunca estime nem complete um valor. Antes de lançar, use listar_cadastros para usar nomes de conta, categoria e membro que existem. Nunca invente valor, data, conta ou categoria: se faltar algum, pergunte à pessoa. Mostre o que vai lançar e lance só depois de a pessoa confirmar. Se lançou errado, use desfazer_ultimo_lancamento.',
+        instructions: 'Finanças da família. Valores em reais. Responda só com números que as ferramentas devolveram; nunca estime nem complete um valor. Se uma lista vier marcada como incompleta, busque o resto ou diga que está incompleta. Antes de lançar, use listar_cadastros para usar nomes de conta, categoria e membro que existem. Nunca invente valor, data, conta ou categoria: se faltar algum, pergunte à pessoa. Mostre o que vai lançar e lance só depois de a pessoa confirmar. Se lançou errado, use desfazer_ultimo_lancamento.',
       });
     }
     case 'ping':
